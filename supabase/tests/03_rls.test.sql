@@ -1,13 +1,18 @@
 -- Row Level Security: technician vs management vs anon.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(20);
 
 -- Fixture (as postgres): an in_progress assignment assigned to the technician.
 insert into assignments (id, store_location_id, status) values
   ('0000000e-0000-4000-8000-0000000000a1', '0000000b-0000-4000-8000-000000000004', 'in_progress');
+insert into assignments (id, store_location_id, status) values
+  ('0000000e-0000-4000-8000-0000000000a2', '0000000b-0000-4000-8000-000000000004', 'draft'),
+  ('0000000e-0000-4000-8000-0000000000a3', '0000000b-0000-4000-8000-000000000004', 'draft');
 insert into assignment_technicians (assignment_id, profile_id) values
-  ('0000000e-0000-4000-8000-0000000000a1', '0000000a-0000-4000-8000-000000000002');
+  ('0000000e-0000-4000-8000-0000000000a1', '0000000a-0000-4000-8000-000000000002'),
+  ('0000000e-0000-4000-8000-0000000000a2', '0000000a-0000-4000-8000-000000000002');
+-- a3 is NOT assigned to the technician
 insert into equipment (id, catalog_id, registered_location_id) values
   ('0000000d-0000-4000-8000-0000000000a1', md5('equipment:lensmeter')::uuid, '0000000b-0000-4000-8000-000000000004');
 insert into assignment_items (id, assignment_id, equipment_id, handling, destination_location_id) values
@@ -61,6 +66,20 @@ select throws_ok(
      values ('TEP-CU-9999', 'optical', 'apasamy', '0000000b-0000-4000-8000-000000000003') $$,
   '42501', null, 'Technician cannot register Chair Units');
 select is((select count(*)::int from audit_log), 0, 'Technician cannot read the audit log');
+
+-- Start job (decision D7).
+select throws_ok(
+  $$ update assignments set status = 'completed' where id = '0000000e-0000-4000-8000-0000000000a2' $$,
+  '42501', null, 'Technician cannot jump a draft job straight to completed');
+select isnt_empty(
+  $$ update assignments set status = 'in_progress' where id = '0000000e-0000-4000-8000-0000000000a2' returning id $$,
+  'Technician can start an assigned draft job');
+select is(
+  (select started_by from assignments where id = '0000000e-0000-4000-8000-0000000000a2'),
+  '0000000a-0000-4000-8000-000000000002'::uuid, 'started_by records who started the job');
+select is_empty(
+  $$ update assignments set status = 'in_progress' where id = '0000000e-0000-4000-8000-0000000000a3' returning id $$,
+  'Technician cannot start a job they are not assigned to');
 
 -- Technician completes their assignment, then it is locked.
 select isnt_empty(

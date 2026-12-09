@@ -1,17 +1,44 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Redirect, useRouter } from 'expo-router';
+import { ActivityIndicator, Alert, Text } from 'react-native';
 
-// Phase 1 placeholder. Technician (Android) and management (web) screens
-// arrive in Phases 2 and 3; see docs/decisions.md.
-export default function Index() {
+import { useMyJobs } from '@/db/queries';
+import { useAuth } from '@/lib/auth';
+import { Body, Button, Card, NavRow, Screen } from '@/ui/components';
+import { statusLabel } from '@/ui/labels';
+import { SyncBanner } from '@/ui/SyncBanner';
+import { colors } from '@/ui/theme';
+
+export default function MyJobs() {
+  const { session, loading, userId, signOut } = useAuth();
+  const router = useRouter();
+  const { data: jobs, isLoading } = useMyJobs(userId);
+
+  if (loading) return <ActivityIndicator style={{ marginTop: 48 }} />;
+  if (!session) return <Redirect href="/login" />;
+
+  const confirmSignOut = () =>
+    Alert.alert('Sign out?', 'Work not yet uploaded will be lost from this phone. Only sign out when everything is uploaded.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+    ]);
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Titan Eye+ Chair Unit Service</Text>
-      <Text>Phase 1: database schema only.</Text>
-    </View>
+    <Screen>
+      <SyncBanner />
+      {isLoading ? <ActivityIndicator /> : null}
+      {!isLoading && jobs.length === 0 ? (
+        <Card><Body muted>No jobs assigned to you yet. They appear here once the office assigns you (needs a signal once).</Body></Card>
+      ) : null}
+      {jobs.map((job) => (
+        <NavRow
+          key={job.id}
+          title={job.store_name}
+          subtitle={[job.store_code, job.city, job.scheduled_date].filter(Boolean).join(' · ')}
+          onPress={() => router.push({ pathname: '/job/[id]', params: { id: job.id } })}
+          right={<Text style={{ color: job.status === 'in_progress' ? colors.primary : colors.muted, fontWeight: '700' }}>{statusLabel[job.status]}</Text>}
+        />
+      ))}
+      <Button title="Sign out" variant="secondary" onPress={confirmSignOut} />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  title: { fontSize: 20, fontWeight: '600' },
-});

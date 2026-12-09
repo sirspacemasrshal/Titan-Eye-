@@ -77,10 +77,12 @@ from (values
 --   other Optical Items stay at Store A (handed to staff or packed);
 --   Rimless Lens Drilling Machine not selected = not involved.
 -- ---------------------------------------------------------------------------
-insert into public.assignments (id, store_location_id, status, scheduled_date, notes, created_by, completed_by, completed_at) values
+insert into public.assignments (id, store_location_id, status, scheduled_date, notes, created_by, started_by, started_at, completed_by, completed_at) values
   ('0000000e-0000-4000-8000-000000000001', '0000000b-0000-4000-8000-000000000003', 'completed', '2026-12-01',
    'Scenario 7 sample: relocate Chair Unit with Slit Lamp and selected Lab Fittings to Store B.',
-   '0000000a-0000-4000-8000-000000000001', '0000000a-0000-4000-8000-000000000002', '2026-12-01 16:00+05:30');
+   '0000000a-0000-4000-8000-000000000001',
+   '0000000a-0000-4000-8000-000000000002', '2026-12-01 09:30+05:30',
+   '0000000a-0000-4000-8000-000000000002', '2026-12-01 16:00+05:30');
 
 insert into public.assignment_technicians (assignment_id, profile_id) values
   ('0000000e-0000-4000-8000-000000000001', '0000000a-0000-4000-8000-000000000002');
@@ -166,3 +168,44 @@ insert into public.photos (storage_path, caption, taken_by, component_check_id, 
    md5('check:seat_cushion')::uuid, null),
   ('a1/delivery-store-b.jpg', 'Items delivered at Store B', '0000000a-0000-4000-8000-000000000002',
    null, '0000000f-0000-4000-8000-000000000003');
+
+-- ---------------------------------------------------------------------------
+-- Draft job for trying the technician app (Scenario 5):
+--   Plantech unit dismantled at Store B and installed at Store A, with
+--   selected equipment; Projector Vision Chart to company storage;
+--   Ultrasonic Cleaner left with Store B staff.
+-- ---------------------------------------------------------------------------
+insert into public.equipment (id, catalog_id, variant, registered_location_id)
+select e.id::uuid, md5('equipment:' || e.code)::uuid, e.variant, '0000000b-0000-4000-8000-000000000004'
+from (values
+  ('0000000d-0000-4000-8000-0000000000b1', 'slit_lamp',            null),
+  ('0000000d-0000-4000-8000-0000000000b2', 'vision_chart',         'projector'),
+  ('0000000d-0000-4000-8000-0000000000b3', 'phoropter',            null),
+  ('0000000d-0000-4000-8000-0000000000b4', 'junction_box',         null),
+  ('0000000d-0000-4000-8000-0000000000b5', 'semi_auto_lens_edger', null),
+  ('0000000d-0000-4000-8000-0000000000b6', 'ultrasonic_cleaner',   null)
+) as e (id, code, variant);
+
+insert into public.assignments (id, store_location_id, status, scheduled_date, notes, created_by) values
+  ('0000000e-0000-4000-8000-000000000002', '0000000b-0000-4000-8000-000000000004', 'draft', '2026-12-12',
+   'Scenario 5 sample: move the Plantech Doctor Unit from Store B and install it at Store A. Heavy unit — two people.',
+   '0000000a-0000-4000-8000-000000000001');
+
+insert into public.assignment_technicians (assignment_id, profile_id) values
+  ('0000000e-0000-4000-8000-000000000002', '0000000a-0000-4000-8000-000000000002');
+
+insert into public.assignment_chair_units (id, assignment_id, chair_unit_id, work, origin_location_id, destination_location_id) values
+  ('00000010-0000-4000-8000-000000000002', '0000000e-0000-4000-8000-000000000002', '0000000c-0000-4000-8000-000000000002',
+   'both', '0000000b-0000-4000-8000-000000000004', '0000000b-0000-4000-8000-000000000003');
+
+insert into public.assignment_items (id, assignment_id, equipment_id, handling, destination_location_id, instructions)
+select ('00000011-0000-4000-8000-0000000000' || i.eq)::uuid, '0000000e-0000-4000-8000-000000000002',
+       ('0000000d-0000-4000-8000-0000000000' || i.eq)::uuid, i.handling::public.handling_option, i.dest::uuid, i.instructions
+from (values
+  ('b1', 'transport',              '0000000b-0000-4000-8000-000000000003', null),
+  ('b3', 'transport',              '0000000b-0000-4000-8000-000000000003', null),
+  ('b4', 'transport',              '0000000b-0000-4000-8000-000000000003', 'Goes with the Phoropter.'),
+  ('b2', 'company_storage',        '0000000b-0000-4000-8000-000000000001', 'Store A uses an LED chart; keep this one at the office.'),
+  ('b5', 'transport',              '0000000b-0000-4000-8000-000000000003', 'Check the blue pipe and bucket are packed.'),
+  ('b6', 'leave_with_store_staff', '0000000b-0000-4000-8000-000000000004', null)
+) as i (eq, handling, dest, instructions);

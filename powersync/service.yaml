@@ -1,0 +1,27 @@
+# PowerSync service — LOCAL DEVELOPMENT ONLY.
+# Runs in Docker on the Supabase CLI network, so it reaches the database and
+# auth by container name. Production config will differ (decision P2).
+
+replication:
+  connections:
+    - type: postgresql
+      uri: postgresql://postgres:postgres@supabase_db_titan-eye-service:5432/postgres
+      sslmode: disable
+
+# Bucket storage lives in a separate database on the same local Postgres
+# (no extra MongoDB container; this machine is short on RAM).
+storage:
+  type: postgresql
+  uri: postgresql://postgres:postgres@supabase_db_titan-eye-service:5432/powersync_storage
+  sslmode: disable
+
+port: 8080
+
+sync_config:
+  path: sync-config.yaml
+
+# Local Supabase signs user tokens with ES256; verify them via its JWKS.
+client_auth:
+  jwks_uri: http://supabase_kong_titan-eye-service:8000/auth/v1/.well-known/jwks.json
+  audience:
+    - authenticated

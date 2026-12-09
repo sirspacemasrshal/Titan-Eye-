@@ -1,0 +1,25 @@
+# Local PowerSync service, attached to the Supabase CLI Docker network.
+# Start with: npm run ps:start   (see README)
+name: titan-eye-powersync
+
+services:
+  powersync:
+    image: journeyapps/powersync-service:latest
+    container_name: titan_eye_powersync
+    command: ["start", "-r", "unified"]
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/service.yaml
+      NODE_OPTIONS: --max-old-space-size=512
+    volumes:
+      - ./service.yaml:/config/service.yaml:ro
+      - ./sync-config.yaml:/config/sync-config.yaml:ro
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    networks:
+      - supabase
+
+networks:
+  supabase:
+    name: supabase_network_titan-eye-service
+    external: true

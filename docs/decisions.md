@@ -46,11 +46,32 @@ Short log of decisions and why. Source of truth for business rules: [briefing.md
 | S17 | Storage buckets `photos` and `signatures` (stamps too) are private: staff read/upload, management update/delete | Evidence should not be overwritten from the field. |
 | S18 | Checks are pgTAP tests in `supabase/tests/` (`npx supabase test db`) | Repeatable, rolled back, run after every change. |
 
+## Phase 2: technician Android app (2026-12-11)
+
+| # | Decision | Why |
+|---|---|---|
+| D7 | The assigned technician starts a job (`draft → in_progress`, "Start job"); `started_at` / `started_by` recorded. Technicians can only move draft→in_progress→completed | Business decision at Phase 2 kickoff. |
+| P1 | Offline sync with **PowerSync**; Postgres publication `powersync` lists synced tables explicitly | Built for Supabase. Listing tables keeps `audit_log` and future server-only tables off phones. |
+| P2 | Locally, PowerSync runs self-hosted in Docker on the Supabase network (`powersync/`), with bucket storage in a separate `powersync_storage` database. **Production hosting (PowerSync Cloud vs self-hosted) is still open**: decide before the field trial | No extra MongoDB container on a RAM-limited machine. |
+| P3 | Each phone downloads reference data (catalogs, locations, units, equipment, staff names) plus only the jobs it is assigned to (Sync Streams) | Keeps phone data small and limited to the technician's own work. |
+| P4 | When the server rejects a change (e.g. job already completed), the uploader saves it to a local `upload_errors` table and shows a red banner. It is never silently dropped | PowerSync's sample code discards rejected writes. For service evidence, losing data silently is not acceptable. |
+| P5 | Photos, signatures and stamps go through our own small upload queue (`pending_files`), not PowerSync's attachments helper | The helper's React Native storage package is marked alpha / "not for production". |
+| P6 | Signatures are stored as SVG vector files (`signatures/<handover>/giver.svg`), stamps as JPEG photos in the same private bucket | Tiny files, sharp at any size for future PDF reports. No extra native drawing library needed. |
+| P7 | Handover screen starts from presets (collect / leave with staff / deliver / company storage) built from management's handling decisions. Damaged or missing components are added automatically. Everything stays editable | Fewer taps on site, and still matches whatever actually happened. |
+| P8 | "Review & complete" lists gaps (unchecked components, no handover, missing signatures) as warnings but does not block | Decision D2: the engineer on site decides. |
+| P9 | Native-only code lives in `*.native.ts` files with web stubs. Web shows a notice until Phase 3 | The same codebase still exports to web for management screens. |
+| P10 | Sign-out clears the phone's local database, after a warning | Phones may be shared between technicians. |
+| P11 | Local Supabase has Realtime and Analytics turned off (`supabase/config.jsonc`) | Saves ~750 MB RAM. PowerSync replaces Realtime. |
+| P12 | Phone reaches the dev machine over USB via `adb reverse` (localhost:54321 / 8080 / 8081) | No Wi-Fi or IP setup, and works in debug builds over plain HTTP. |
+
 ## Later (not Phase 1)
 
 - App should prompt for a Junction Box when a Phoropter is selected (`equipment_catalog.paired_with_code`).
 - Consider blocking `completed` until every handover has both signatures, once offline sync ordering is known (signature uploads may arrive after the status change).
 - Assignment-level "review" step for management (e.g. `reviewed_at`), if a separate sign-off is wanted after the engineer completes.
 - Storage object paths could be namespaced by assignment id and checked in storage policies.
+- Photos taken on another phone show as "On server"; viewing them needs a signed-URL download (Phase 3/5).
+- Production: HTTPS endpoints, release signing, app distribution (EAS or sideload), PowerSync hosting (P2).
+- Technician cannot add an unplanned item found on site; today they tell the office. Could add "report extra item" later.
 
 - Consider Supabase's experimental parallel local stack (`SUPABASE_EXPERIMENTAL_STACK=1`) — needs re-init of `supabase/config.jsonc`; not adopted without your say-so.

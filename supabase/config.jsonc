@@ -100,7 +100,7 @@
   },
 
   "realtime": {
-    "enabled": true,
+    "enabled": false, // PowerSync handles live sync (decision P5)
     // Bind realtime via either IPv4 or IPv6. (default: IPv4)
     // "ip_version": "IPv6",
     // The maximum length in bytes of HTTP request headers. (default: 4096)
@@ -466,7 +466,7 @@
   },
 
   "analytics": {
-    "enabled": true,
+    "enabled": false, // saves ~500 MB RAM locally (decision P5)
     "port": 54327,
     // Configure one of the supported backends: `postgres`, `bigquery`.
     "backend": "postgres"

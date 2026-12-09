@@ -7,40 +7,66 @@ Service-record system for dismantling, installing and relocating Titan Eye+ Chai
 
 ## Stack
 
-- **App:** Expo (React Native, TypeScript, Expo Router). Android for technicians; web export for management.
+- **App:** Expo (React Native, TypeScript, Expo Router). Android technician app (works offline); web export for management (Phase 3).
 - **Backend:** Supabase (Postgres, Auth, Storage, Row Level Security), run locally in Docker.
+- **Offline sync:** PowerSync (self-hosted locally in Docker).
 
 ## Layout
 
 ```
-src/app/              Expo Router screens
+src/app/              Screens (Expo Router)
+src/db/               On-phone database schema, sync connection, queries
+src/lib/              Supabase client, auth, evidence-file upload queue
+src/ui/               Shared UI (checklists, signature pad, photos, sync banner)
 src/types/            Generated database types
 supabase/migrations/  Schema migrations
-supabase/seed.sql     Catalog + sample data
+supabase/seed.sql     Sample data
+supabase/tests/       Database checks (pgTAP)
+powersync/            Local PowerSync service config + sync streams
+scripts/              PowerSync helper, technician smoke test
 docs/                 Briefing and decisions
+```
+
+## One-time setup
+
+Prerequisites: Node 22 (`nvm use`), Docker running, JDK 17, Android SDK in `~/Android/Sdk`.
+
+```bash
+npm install
+cp .env.example .env            # then paste the publishable key from `npx supabase status`
+export ANDROID_HOME=$HOME/Android/Sdk
+export PATH=$ANDROID_HOME/platform-tools:$PATH
 ```
 
 ## Run locally
 
-Prerequisites: Node 22 (`nvm use`), Docker running.
-
 ```bash
-npm install
-npm run db:start      # start local Supabase (first run pulls Docker images)
-npm run db:reset      # apply migrations + seed from scratch
-npm run db:types      # regenerate src/types/database.ts
-npm run web           # management web (placeholder in Phase 1)
-npm run android       # technician app (placeholder in Phase 1)
+npm run db:start      # Supabase (first run pulls Docker images)
+npm run ps:start      # PowerSync sync service
 ```
 
-Database checks (pgTAP, run inside a rolled-back transaction):
+After `npm run db:reset`, run `npm run ps:restart` (the reset removes PowerSync's replication slot).
+
+### On an Android phone (USB)
+
+1. On the phone: enable **Developer options** and **USB debugging**, connect by USB and accept the prompt.
+2. Check it's visible: `adb devices`
+3. Forward the local servers to the phone: `npm run phone:ports` (repeat after reconnecting the cable)
+4. Build and install the app: `npm run android` (the first build takes a while)
+5. Sign in as `tech@example.com` / `password123`
+
+To test offline: turn on airplane mode **after** signing in, record checks, photos and a handover, then turn it off. The banner shows uploads catching up.
+
+### Checks
 
 ```bash
-npx supabase test db
+npm run test:db       # database rules (pgTAP)
+npm run test:smoke    # technician write path via the real API (creates a throwaway job)
+npm run typecheck
 ```
 
 Sample logins (local only, password `password123`): `manager@example.com` (management), `tech@example.com` (technician).
 
-`npx supabase status` prints the local API URL, keys and Studio URL (default Studio: http://127.0.0.1:54323).
+`npx supabase status` prints the local URLs and keys (Studio: http://127.0.0.1:54323).
 
-Phase 1 works against the **local** Supabase only. Do not run `supabase link` or anything with `--linked`.
+Everything runs against **local** services. Do not run `supabase link` or anything with `--linked`.
