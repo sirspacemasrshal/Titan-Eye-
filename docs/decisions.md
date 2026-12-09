@@ -64,6 +64,19 @@ Short log of decisions and why. Source of truth for business rules: [briefing.md
 | P11 | Local Supabase has Realtime and Analytics turned off (`supabase/config.jsonc`) | Saves ~750 MB RAM. PowerSync replaces Realtime. |
 | P12 | Phone reaches the dev machine over USB via `adb reverse` (localhost:54321 / 8080 / 8081) | No Wi-Fi or IP setup, and works in debug builds over plain HTTP. |
 
+## Phase 3: thin web admin (2026-12-11)
+
+| # | Decision | Why |
+|---|---|---|
+| W1 | Management screens are web routes under `/admin` in the same Expo app. On web, `/` redirects there. Only `management` profiles get in | One codebase (decided stack). Technicians see a notice on web. |
+| W2 | The web reads and writes Supabase directly (online), with no PowerSync | Office staff are online. RLS already gives management full access. |
+| W3 | Items on offer for an assignment = what is **currently** at the store according to `current_custody`. Management can register a new item or Chair Unit on the spot | No serials (D1). Items get registered when first used, at the store they are at. |
+| W4 | The form applies the same handling→destination rules as the database (storage → office; packed / left with staff → the store; transport → another site) and fills fixed destinations automatically | Prevents a save being rejected half-way. The database still enforces the rules (backstop). |
+| W5 | Saving is a sequence of upserts with client uuids (no single transaction). Rows removed in the form are soft-deleted | supabase-js has no transactions. Re-saving repairs a partial save. An RPC can replace this later if needed. |
+| W6 | Management can edit a job that is in progress (changes reach the phone on next sync), cancel a draft or in-progress job, reopen a completed one, and restore a cancelled one as draft | Management decides destinations (briefing §7) and may need to correct a closed record. |
+| W7 | Evidence (photos, signatures, stamps) is shown through 1-hour signed URLs | Buckets stay private. |
+| W8 | The record page ends with "Where is it now" from `current_custody` | Makes principle 8 visible: a completed job does not mean everything was installed or returned. |
+
 ## Later (not Phase 1)
 
 - App should prompt for a Junction Box when a Phoropter is selected (`equipment_catalog.paired_with_code`).

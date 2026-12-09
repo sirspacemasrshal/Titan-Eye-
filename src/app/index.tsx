@@ -1,5 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Text } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Text } from 'react-native';
 
 import { useMyJobs } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
@@ -8,7 +8,7 @@ import { statusLabel } from '@/ui/labels';
 import { SyncBanner } from '@/ui/SyncBanner';
 import { colors } from '@/ui/theme';
 
-export default function MyJobs() {
+function MyJobs() {
   const { session, loading, userId, signOut } = useAuth();
   const router = useRouter();
   const { data: jobs, isLoading } = useMyJobs(userId);
@@ -42,3 +42,10 @@ export default function MyJobs() {
     </Screen>
   );
 }
+
+// Web is the management area; the job list needs the phone's offline database.
+function WebHome() {
+  return <Redirect href="/admin" />;
+}
+
+export default Platform.OS === 'web' ? WebHome : MyJobs;

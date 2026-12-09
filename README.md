@@ -57,11 +57,16 @@ After `npm run db:reset`, run `npm run ps:restart` (the reset removes PowerSync'
 
 To test offline: turn on airplane mode **after** signing in, record checks, photos and a handover, then turn it off. The banner shows uploads catching up.
 
+### Management web
+
+With the dev server running (`npm start` or `npm run android`), open http://localhost:8081/admin and sign in as `manager@example.com` / `password123`.
+
 ### Checks
 
 ```bash
 npm run test:db       # database rules (pgTAP)
 npm run test:smoke    # technician write path via the real API (creates a throwaway job)
+npm run test:admin    # management web data layer (creates and soft-deletes a test job)
 npm run typecheck
 ```
 

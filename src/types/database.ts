@@ -230,6 +230,8 @@ export type Database = {
           id: string;
           notes: string | null;
           scheduled_date: string | null;
+          started_at: string | null;
+          started_by: string | null;
           status: Database["public"]["Enums"]["assignment_status"];
           store_location_id: string;
           updated_at: string;
@@ -244,6 +246,8 @@ export type Database = {
           id?: string;
           notes?: string | null;
           scheduled_date?: string | null;
+          started_at?: string | null;
+          started_by?: string | null;
           status?: Database["public"]["Enums"]["assignment_status"];
           store_location_id: string;
           updated_at?: string;
@@ -257,6 +261,8 @@ export type Database = {
           id?: string;
           notes?: string | null;
           scheduled_date?: string | null;
+          started_at?: string | null;
+          started_by?: string | null;
           status?: Database["public"]["Enums"]["assignment_status"];
           store_location_id?: string;
           updated_at?: string;
@@ -272,6 +278,13 @@ export type Database = {
           {
             foreignKeyName: "assignments_created_by_fkey";
             columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignments_started_by_fkey";
+            columns: ["started_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];

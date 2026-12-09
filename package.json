@@ -45,6 +45,7 @@
     "eslint-config-expo": "~58.0.4",
     "prettier": "^3.10.2",
     "supabase": "^3.5.0",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -64,7 +65,8 @@
     "phone:ports": "adb reverse tcp:54321 tcp:54321 && adb reverse tcp:8080 tcp:8080 && adb reverse tcp:8081 tcp:8081",
     "test:db": "supabase test db",
     "test:smoke": "node --env-file=.env scripts/smoke-technician.mjs",
-    "phone:watch": "scripts/phone-ports-watch.sh"
+    "phone:watch": "scripts/phone-ports-watch.sh",
+    "test:admin": "tsx --env-file=.env scripts/smoke-admin.ts"
   },
   "private": true
 }
