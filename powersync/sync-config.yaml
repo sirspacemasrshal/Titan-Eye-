@@ -34,6 +34,15 @@ streams:
         SELECT * FROM assignment_items
         WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())
       - |
+        SELECT * FROM assignment_stops
+        WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())
+      - |
+        SELECT * FROM handover_documents
+        WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())
+      - |
+        SELECT * FROM assignment_engineer_changes
+        WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())
+      - |
         SELECT * FROM handovers
         WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())
       - |
@@ -64,3 +73,11 @@ streams:
                 WHERE assignment_chair_unit_id IN (
                   SELECT id FROM assignment_chair_units
                   WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())))
+      - |
+        SELECT * FROM service_documents
+        WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id())
+      - |
+        SELECT * FROM signed_copies
+        WHERE document_id IN (
+          SELECT id FROM service_documents
+          WHERE assignment_id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = auth.user_id()))

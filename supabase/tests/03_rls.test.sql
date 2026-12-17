@@ -30,12 +30,13 @@ select is_empty(
   $$ update assignments set status = 'in_progress'
       where id = '0000000e-0000-4000-8000-000000000001' returning id $$,
   'Technician cannot reopen a completed assignment');
-select is_empty(
+select throws_ok(
   $$ update assignment_items set condition = 'damaged'
-      where assignment_id = '0000000e-0000-4000-8000-000000000001' returning id $$,
-  'Technician cannot change item condition on a completed assignment');
+      where assignment_id = '0000000e-0000-4000-8000-000000000001' $$,
+  '42501', null, 'Technician cannot change item condition on a completed assignment');
 select is_empty(
-  $$ update component_checks set condition = 'missing' returning id $$,
+  $$ update component_checks set condition = 'missing'
+      where assignment_chair_unit_id in (select id from assignment_chair_units where assignment_id = '0000000e-0000-4000-8000-000000000001') returning id $$,
   'Technician cannot change component checks on a completed assignment');
 select throws_ok(
   $$ insert into handovers (assignment_id, from_location_id, to_location_id, giver_name, giver_party, receiver_name, receiver_party)
@@ -52,19 +53,19 @@ select isnt_empty(
       where id = '00000011-0000-4000-8000-0000000000a1' returning id $$,
   'Technician can record item condition on their in_progress assignment');
 select throws_ok(
-  $$ update assignment_items set handling = 'transport', destination_location_id = '0000000b-0000-4000-8000-000000000003'
+  $$ update assignment_items set assignment_id = '0000000e-0000-4000-8000-000000000001'
       where id = '00000011-0000-4000-8000-0000000000a1' $$,
-  '42501', null, 'Technician cannot change handling/destination (management decides)');
+  '42501', null, 'Technician cannot move an item to another job (2026-12-17: the plan itself is editable)');
 select lives_ok(
   $$ insert into handovers (id, assignment_id, from_location_id, to_location_id, giver_name, giver_party, receiver_name, receiver_party)
      values ('0000000f-0000-4000-8000-0000000000a1', '0000000e-0000-4000-8000-0000000000a1',
              '0000000b-0000-4000-8000-000000000004', '0000000b-0000-4000-8000-000000000002',
              'Store B Manager', 'titan_eye', 'Sample Technician', 'company') $$,
   'Technician can record a handover on their in_progress assignment');
-select throws_ok(
+select lives_ok(
   $$ insert into chair_units (titan_ref_id, unit_type, brand, registered_location_id)
      values ('TEP-CU-9999', 'optical', 'apasamy', '0000000b-0000-4000-8000-000000000003') $$,
-  '42501', null, 'Technician cannot register Chair Units');
+  'Technician can register a Chair Unit found on site (review R6)');
 select is((select count(*)::int from audit_log), 0, 'Technician cannot read the audit log');
 
 -- Start job (decision D7).
@@ -85,9 +86,9 @@ select is_empty(
 select isnt_empty(
   $$ update assignments set status = 'completed' where id = '0000000e-0000-4000-8000-0000000000a1' returning id $$,
   'Technician can mark their in_progress assignment completed');
-select is_empty(
-  $$ update assignment_items set condition = 'damaged' where id = '00000011-0000-4000-8000-0000000000a1' returning id $$,
-  'After completion the technician can no longer edit it');
+select throws_ok(
+  $$ update assignment_items set condition = 'damaged' where id = '00000011-0000-4000-8000-0000000000a1' $$,
+  '42501', null, 'After completion the technician can no longer edit it');
 
 -- ---------------- Management ----------------
 set local request.jwt.claims to '{"sub":"0000000a-0000-4000-8000-000000000001","role":"authenticated"}';

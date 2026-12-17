@@ -23,7 +23,7 @@ export default function EditAssignment() {
 
   const status = data.record.assignment.status;
   if (status === 'completed' || status === 'cancelled') {
-    return <Screen><Banner tone="warn">This assignment is {status}. Reopen it from the record page to make changes.</Banner></Screen>;
+    return <Screen><Banner tone="warn">This Service Job is {status}. Reopen it from the record page to make changes.</Banner></Screen>;
   }
 
   return (

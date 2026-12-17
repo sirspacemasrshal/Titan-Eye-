@@ -33,7 +33,7 @@ select gen_random_uuid(), u.id, u.id::text,
 from auth.users u
 where u.id in ('0000000a-0000-4000-8000-000000000001', '0000000a-0000-4000-8000-000000000002');
 
-update public.profiles set role = 'management' where id = '0000000a-0000-4000-8000-000000000001';
+update public.profiles set role = 'admin' where id = '0000000a-0000-4000-8000-000000000001';
 
 -- ---------------------------------------------------------------------------
 -- Locations
@@ -209,3 +209,7 @@ from (values
   ('b5', 'transport',              '0000000b-0000-4000-8000-000000000003', 'Check the blue pipe and bucket are packed.'),
   ('b6', 'leave_with_store_staff', '0000000b-0000-4000-8000-000000000004', null)
 ) as i (eq, handling, dest, instructions);
+
+-- Responsible service engineer (2026-12-16). The trigger keeps them on the team.
+update public.assignments set service_engineer_id = '0000000a-0000-4000-8000-000000000002'
+where id in ('0000000e-0000-4000-8000-000000000001', '0000000e-0000-4000-8000-000000000002');

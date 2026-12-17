@@ -9,8 +9,16 @@ const audit = { created_at: t, updated_at: t, deleted_at: t };
 const profiles = new Table({ role: t, full_name: t, phone: t, ...audit });
 
 const locations = new Table({
-  type: t, name: t, store_code: t, city: t, address: t, contact_name: t, contact_phone: t, ...audit,
+  type: t, name: t, store_code: t, city: t, address: t, contact_name: t, contact_phone: t,
+  latitude: column.real, longitude: column.real, place_id: t, coords_source: t, created_by: t, ...audit,
 });
+
+// Planned route of a Service Job (planning only; custody follows handovers).
+const assignment_stops = new Table({
+  assignment_id: t, seq: column.integer, stop_type: t, location_id: t, address: t,
+  latitude: column.real, longitude: column.real, place_id: t, coords_source: t,
+  leg_distance_m: column.integer, leg_duration_s: column.integer, ...audit,
+}, { indexes: { assignment: ['assignment_id'] } });
 
 const component_catalog = new Table({ code: t, name: t, sort_order: column.integer, ...audit });
 
@@ -33,7 +41,8 @@ const equipment = new Table({
 });
 
 const assignments = new Table({
-  store_location_id: t, status: t, scheduled_date: t, notes: t, created_by: t,
+  store_location_id: t, status: t, service_category: t, scheduled_date: t, notes: t, created_by: t,
+  service_engineer_id: t, service_types: t,
   started_by: t, started_at: t, completed_by: t, completed_at: t, ...audit,
 });
 
@@ -43,7 +52,8 @@ const assignment_technicians = new Table({ assignment_id: t, profile_id: t, ...a
 
 const assignment_chair_units = new Table({
   assignment_id: t, chair_unit_id: t, work: t, handling: t, origin_location_id: t,
-  destination_location_id: t, dismantled_at: t, installed_at: t, notes: t, ...audit,
+  destination_location_id: t, dismantled_at: t, installed_at: t, notes: t, slip_no: column.integer,
+  pickup_stop_id: t, drop_stop_id: t, ...audit,
 }, { indexes: { assignment: ['assignment_id'] } });
 
 const component_checks = new Table({
@@ -52,8 +62,9 @@ const component_checks = new Table({
 }, { indexes: { acu: ['assignment_chair_unit_id'] } });
 
 const assignment_items = new Table({
-  assignment_id: t, equipment_id: t, handling: t, destination_location_id: t,
-  instructions: t, condition: t, condition_note: t, ...audit,
+  assignment_id: t, equipment_id: t, handling: t, origin_location_id: t, destination_location_id: t,
+  instructions: t, condition: t, condition_note: t, dismantled_at: t, installed_at: t,
+  slip_no: column.integer, pickup_stop_id: t, drop_stop_id: t, ...audit,
 }, { indexes: { assignment: ['assignment_id'] } });
 
 const item_accessory_checks = new Table({
@@ -77,6 +88,28 @@ const photos = new Table({
   assignment_item_id: t, handover_id: t, ...audit,
 });
 
+// Receiving slips (generated PDFs) and their signed/stamped returns.
+const service_documents = new Table({
+  assignment_id: t, kind: t, location_id: t, handover_id: t, pdf_path: t, status: t, notes: t,
+  generated_by: t, generated_at: t, shared_by: t, shared_at: t, verified_by: t, verified_at: t, ...audit,
+}, { indexes: { assignment: ['assignment_id'] } });
+
+const signed_copies = new Table({
+  document_id: t, storage_path: t, content_type: t, page_no: column.integer,
+  uploaded_by: t, uploaded_at: t, ...audit,
+}, { indexes: { document: ['document_id'] } });
+
+// Supporting documents attached to a handover (photos / PDFs, documents bucket).
+const handover_documents = new Table({
+  assignment_id: t, handover_id: t, storage_path: t, content_type: t, file_name: t,
+  uploaded_by: t, uploaded_at: t, ...audit,
+}, { indexes: { handover: ['handover_id'] } });
+
+// Responsible engineer history (written by the server).
+const assignment_engineer_changes = new Table({
+  assignment_id: t, from_engineer_id: t, to_engineer_id: t, changed_by: t, changed_at: t, ...audit,
+}, { indexes: { assignment: ['assignment_id'] } });
+
 // ---- Local-only tables (never synced) ----
 
 // Files (photos, signatures, stamps) waiting to be uploaded to Storage.
@@ -95,7 +128,7 @@ export const AppSchema = new Schema({
   profiles, locations, component_catalog, equipment_catalog, catalog_accessories,
   chair_units, equipment, assignments, assignment_technicians, assignment_chair_units,
   component_checks, assignment_items, item_accessory_checks, handovers, handover_lines, photos,
-  pending_files, upload_errors,
+  service_documents, signed_copies, assignment_stops, handover_documents, assignment_engineer_changes, pending_files, upload_errors,
 });
 
 export type LocalDatabase = (typeof AppSchema)['types'];

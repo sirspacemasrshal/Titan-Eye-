@@ -47,9 +47,6 @@ export default function CompleteJob() {
       warnings.push(`${i.name}: ${handlingLabel[i.handling].toLowerCase()} — no handover recorded.`);
     }
   }
-  for (const h of handovers) {
-    if (!h.giver_signature_path || !h.receiver_signature_path) warnings.push(`Handover ${h.giver_name} → ${h.receiver_name}: signature missing.`);
-  }
 
   const complete = () =>
     Alert.alert('Complete this job?', 'After this the job is read-only on your phone. Only the office can reopen it.', [

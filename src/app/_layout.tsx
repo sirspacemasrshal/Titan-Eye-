@@ -33,12 +33,17 @@ export default function RootLayout() {
         <Stack screenOptions={screenOptions}>
           <Stack.Screen name="index" options={{ title: 'My jobs' }} />
           <Stack.Screen name="login" options={{ title: 'Sign in', headerBackVisible: false }} />
+          <Stack.Screen name="new-service-job" options={{ title: 'New Service Job' }} />
           <Stack.Screen name="job/[id]/index" options={{ title: 'Job' }} />
           <Stack.Screen name="job/[id]/chair/[acuId]" options={{ title: 'Chair Unit' }} />
           <Stack.Screen name="job/[id]/items/[category]" options={{ title: 'Checklist' }} />
           <Stack.Screen name="job/[id]/handover/new" options={{ title: 'New handover' }} />
           <Stack.Screen name="job/[id]/handover/[handoverId]" options={{ title: 'Handover' }} />
           <Stack.Screen name="job/[id]/complete" options={{ title: 'Review & complete' }} />
+          <Stack.Screen name="job/[id]/documents" options={{ title: 'Receiving slips' }} />
+          <Stack.Screen name="job/[id]/route" options={{ title: 'Route' }} />
+          <Stack.Screen name="history/index" options={{ title: 'Previous Service Jobs' }} />
+          <Stack.Screen name="history/[id]" options={{ title: 'Service Job record' }} />
           <Stack.Screen name="admin" options={{ headerShown: false }} />
         </Stack>
       </AuthProvider>

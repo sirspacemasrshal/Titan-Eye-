@@ -25,9 +25,11 @@ function MyJobs() {
   return (
     <Screen>
       <SyncBanner />
+      <Button title="+ New Service Job" onPress={() => router.push('/new-service-job')} />
+      <Button title="Previous Service Jobs (all records)" variant="secondary" onPress={() => router.push('/history')} />
       {isLoading ? <ActivityIndicator /> : null}
       {!isLoading && jobs.length === 0 ? (
-        <Card><Body muted>No jobs assigned to you yet. They appear here once the office assigns you (needs a signal once).</Body></Card>
+        <Card><Body muted>No jobs assigned to you yet. They appear here once you create one or the office assigns you (needs a signal once).</Body></Card>
       ) : null}
       {jobs.map((job) => (
         <NavRow

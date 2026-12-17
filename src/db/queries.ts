@@ -3,12 +3,13 @@
 import { useQuery } from '@powersync/react';
 
 export type JobRow = {
-  id: string; status: string; scheduled_date: string | null; notes: string | null;
+  id: string; status: string; service_category: string | null; service_types: string | null;
+  scheduled_date: string | null; notes: string | null;
   store_id: string; store_name: string; store_code: string | null; city: string | null;
 };
 
 const jobSelect = `
-  SELECT a.id, a.status, a.scheduled_date, a.notes,
+  SELECT a.id, a.status, a.service_category, a.service_types, a.scheduled_date, a.notes,
          l.id AS store_id, l.name AS store_name, l.store_code, l.city
   FROM assignments a JOIN locations l ON l.id = a.store_location_id`;
 
@@ -16,10 +17,11 @@ export function useMyJobs(userId: string | null) {
   return useQuery<JobRow>(
     `${jobSelect}
      WHERE a.deleted_at IS NULL
-       AND a.id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = ? AND deleted_at IS NULL)
+       AND (a.service_engineer_id = ?
+            OR a.id IN (SELECT assignment_id FROM assignment_technicians WHERE profile_id = ? AND deleted_at IS NULL))
      ORDER BY CASE a.status WHEN 'in_progress' THEN 0 WHEN 'draft' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
               a.scheduled_date`,
-    [userId],
+    [userId, userId],
   );
 }
 
@@ -52,6 +54,7 @@ export function useJobChairUnits(jobId: string) {
 
 export type JobItemRow = {
   id: string; equipment_id: string; handling: string; instructions: string | null;
+  dismantled_at: string | null; installed_at: string | null; origin_id: string | null;
   condition: string | null; condition_note: string | null;
   name: string; code: string; category: string; variant: string | null; label: string | null;
   paired_with_code: string | null; catalog_id: string;
@@ -60,6 +63,7 @@ export type JobItemRow = {
 
 const itemSelect = `
   SELECT ai.id, ai.equipment_id, ai.handling, ai.instructions, ai.condition, ai.condition_note,
+         ai.dismantled_at, ai.installed_at, ai.origin_location_id AS origin_id,
          ec.name, ec.code, ec.category, e.variant, e.label, ec.paired_with_code, ec.id AS catalog_id,
          d.id AS destination_id, d.name AS destination_name
   FROM assignment_items ai
@@ -138,4 +142,33 @@ export function useLocations() {
     `SELECT id, type, name, contact_name FROM locations WHERE deleted_at IS NULL
      ORDER BY CASE type WHEN 'titan_store' THEN 0 WHEN 'company_vehicle' THEN 1 WHEN 'company_office' THEN 2 ELSE 3 END, name`,
   );
+}
+
+export type DeliveryRow = { line_type: string; asset_id: string; to_location_id: string };
+
+/** Custody-moving handover lines of a job: what has been handed over where. */
+export function useDeliveries(jobId: string) {
+  return useQuery<DeliveryRow>(
+    `SELECT hl.line_type, COALESCE(hl.chair_unit_id, hl.equipment_id) AS asset_id, h.to_location_id
+     FROM handover_lines hl JOIN handovers h ON h.id = hl.handover_id
+     WHERE h.assignment_id = ? AND h.deleted_at IS NULL AND hl.deleted_at IS NULL
+       AND hl.line_type IN ('chair_unit', 'equipment')`,
+    [jobId],
+  );
+}
+
+/**
+ * Execution order (Dismantling → Transportation → Installation): why an
+ * installation step is not possible yet, or null when it is.
+ */
+export function installBlocker(opts: {
+  needsDismantling: boolean; dismantledAt: string | null;
+  originId: string | null; destinationId: string; assetId: string; deliveries: DeliveryRow[];
+}): string | null {
+  if (opts.needsDismantling && !opts.dismantledAt) return 'Dismantling must be recorded first.';
+  if (opts.originId && opts.originId !== opts.destinationId
+      && !opts.deliveries.some((d) => d.asset_id === opts.assetId && d.to_location_id === opts.destinationId)) {
+    return 'Transportation must be completed first: record the handover at the destination.';
+  }
+  return null;
 }

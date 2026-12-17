@@ -25,10 +25,10 @@ export default function AdminLayout() {
   if (loading) return <ActivityIndicator style={{ marginTop: 48 }} />;
   if (!session) return <Redirect href="/login" />;
   if (role === undefined) return <ActivityIndicator style={{ marginTop: 48 }} />;
-  if (role !== 'management') {
+  if (role !== 'admin') {
     return (
       <Screen>
-        <Banner tone="error">This area is for management accounts. Technicians use the Android app.</Banner>
+        <Banner tone="error">This area is for admin accounts. Service engineers use the Android app.</Banner>
         <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
       </Screen>
     );
@@ -42,10 +42,10 @@ export default function AdminLayout() {
         headerTitleStyle: { fontWeight: '700' },
         contentStyle: { backgroundColor: colors.bg },
       }}>
-      <Stack.Screen name="index" options={{ title: 'Assignments' }} />
-      <Stack.Screen name="new" options={{ title: 'New assignment' }} />
-      <Stack.Screen name="[id]/index" options={{ title: 'Assignment record' }} />
-      <Stack.Screen name="[id]/edit" options={{ title: 'Edit assignment' }} />
+      <Stack.Screen name="index" options={{ title: 'Service Jobs' }} />
+      <Stack.Screen name="new" options={{ title: 'New Service Job' }} />
+      <Stack.Screen name="[id]/index" options={{ title: 'Service Job record' }} />
+      <Stack.Screen name="[id]/edit" options={{ title: 'Edit Service Job' }} />
     </Stack>
   );
 }

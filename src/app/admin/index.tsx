@@ -34,17 +34,17 @@ export default function AssignmentList() {
   return (
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Button title="+ New assignment" onPress={() => router.push('/admin/new')} />
+        <Button title="+ New Service Job" onPress={() => router.push('/admin/new')} />
         <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
       </Row>
       <Choice options={[...filters]} value={filter} onChange={setFilter} />
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {rows && shown.length === 0 ? <Body muted>No assignments here.</Body> : null}
+      {rows && shown.length === 0 ? <Body muted>No Service Jobs here.</Body> : null}
       {shown.map((r) => (
         <NavRow
           key={r.id}
           title={r.store?.name ?? 'Store'}
-          subtitle={[r.store?.store_code, r.scheduled_date, r.notes].filter(Boolean).join(' · ')}
+          subtitle={[r.store?.store_code, r.scheduled_date, r.engineer ? `Engineer: ${r.engineer.full_name}` : 'No engineer assigned', r.notes].filter(Boolean).join(' · ')}
           right={<Text style={{ fontWeight: '700', color: r.status === 'in_progress' ? colors.primary : colors.muted }}>{statusLabel[r.status]}</Text>}
           onPress={() => router.push({ pathname: '/admin/[id]', params: { id: r.id } })}
         />

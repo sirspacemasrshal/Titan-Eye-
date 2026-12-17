@@ -1,18 +1,15 @@
 import { useQuery } from '@powersync/react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Image, Text, TextInput, View } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 
 import { db } from '@/db/powersync';
 import { type JobChairUnitRow, type JobItemRow, type LocationRow, useJob, useJobChairUnits, useJobItems, useLocations } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
-import { saveImage, saveSvg } from '@/lib/files';
 import { newId, nowIso } from '@/lib/ids';
 import { Banner, Body, Button, Card, Choice, Field, Label, Screen, styles } from '@/ui/components';
-import { type Condition, conditionOptions, handlingLabel, type Party, partyLabel } from '@/ui/labels';
-import { takePhoto } from '@/ui/PhotoStrip';
-import { SignaturePad } from '@/ui/SignaturePad';
-import { colors, space } from '@/ui/theme';
+import { type Condition, conditionLabel, conditionOptions, handlingLabel, type Party, partyLabel } from '@/ui/labels';
+import { colors } from '@/ui/theme';
 
 type Preset = 'collect' | 'leave' | 'deliver' | 'storage';
 
@@ -77,14 +74,9 @@ export default function NewHandover() {
   const [toId, setToId] = useState<string | null>(null);
   const [giverName, setGiverName] = useState('');
   const [giverParty, setGiverParty] = useState<Party>('titan_eye');
-  const [receiverName, setReceiverName] = useState('');
   const [receiverParty, setReceiverParty] = useState<Party>('company');
   const [lines, setLines] = useState<Record<string, Line>>({});
-  const [giverSvg, setGiverSvg] = useState<string | null>(null);
-  const [receiverSvg, setReceiverSvg] = useState<string | null>(null);
-  const [stampUri, setStampUri] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
-  const [drawing, setDrawing] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const firstDeliveryTarget = useMemo(() => {
@@ -136,7 +128,6 @@ export default function NewHandover() {
     setToId(chosen.to?.id ?? null);
     setGiverName(chosen.giver.name);
     setGiverParty(chosen.giver.party);
-    setReceiverName(chosen.receiver.name);
     setReceiverParty(chosen.receiver.party);
     setLines(buildLines(p, chosen.to?.id ?? null));
   }, [store, vehicle, office, locations, myName, firstDeliveryTarget, buildLines]);
@@ -183,49 +174,35 @@ export default function NewHandover() {
   const setLineCondition = (key: string, condition: Condition) =>
     setLines((prev) => ({ ...prev, [key]: { ...prev[key], condition } }));
 
-  const titanSide: 'giver' | 'receiver' | null = giverParty === 'titan_eye' ? 'giver' : receiverParty === 'titan_eye' ? 'receiver' : null;
-
-  const save = async (skipStampCheck = false) => {
+  // 2026-12-17: no receiver name, signatures or stamp. The recipient signs and
+  // stamps the printed receiving slip; its photo/scan and any other papers are
+  // attached as documents (next screen).
+  const save = async () => {
     const chosen = Object.values(lines);
     const problems = [
       !fromId && 'Choose where the items are handed over from.',
       !toId && 'Choose where the receiver will hold the items.',
       !giverName.trim() && 'Enter the name of the person handing over.',
-      !receiverName.trim() && 'Enter the name of the person receiving.',
       chosen.length === 0 && 'Select at least one item.',
-      !giverSvg && 'The person handing over must sign.',
-      !receiverSvg && 'The person receiving must sign.',
     ].filter(Boolean);
     if (problems.length) {
       Alert.alert('Not ready to save', problems.join('\n'));
-      return;
-    }
-    if (titanSide && !stampUri && !skipStampCheck) {
-      Alert.alert('No store stamp', 'Titan Eye+ staff are part of this handover. Save without a stamp photo?', [
-        { text: 'Add stamp', style: 'cancel' },
-        { text: 'Save without stamp', onPress: () => void save(true) },
-      ]);
       return;
     }
 
     setSaving(true);
     try {
       const handoverId = newId();
-      const giverSig = await saveSvg('signatures', `${handoverId}/giver.svg`, giverSvg!);
-      const receiverSig = await saveSvg('signatures', `${handoverId}/receiver.svg`, receiverSvg!);
-      const stampPath = stampUri && titanSide ? await saveImage('signatures', `${handoverId}/stamp.jpg`, stampUri) : null;
 
       await db.writeTransaction(async (tx) => {
         await tx.execute(
           `INSERT INTO handovers (id, assignment_id, from_location_id, to_location_id, handed_over_at,
-             giver_name, giver_party, giver_profile_id, giver_signature_path, giver_stamp_path,
-             receiver_name, receiver_party, receiver_profile_id, receiver_signature_path, receiver_stamp_path, notes)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             giver_name, giver_party, giver_profile_id, receiver_party, receiver_profile_id, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [handoverId, id, fromId, toId, nowIso(),
             giverName.trim(), giverParty, giverParty === 'company' && giverName.trim() === myName ? userId : null,
-            giverSig, titanSide === 'giver' ? stampPath : null,
-            receiverName.trim(), receiverParty, receiverParty === 'company' && receiverName.trim() === myName ? userId : null,
-            receiverSig, titanSide === 'receiver' ? stampPath : null, notes.trim() || null],
+            // Into the company vehicle with our party: the engineer recording it is the receiver.
+            receiverParty, receiverParty === 'company' && toId === vehicle?.id ? userId : null, notes.trim() || null],
         );
         for (const l of chosen) {
           await tx.execute(
@@ -248,7 +225,7 @@ export default function NewHandover() {
   const componentLines = Object.values(lines).filter((l) => l.type === 'component');
 
   return (
-    <Screen scrollEnabled={!drawing}>
+    <Screen>
       <Label>Type of handover</Label>
       <Choice options={presetOptions} value={preset} onChange={applyPreset} />
 
@@ -262,7 +239,7 @@ export default function NewHandover() {
       <Card>
         <Field label="Handed over by" value={giverName} onChangeText={setGiverName} />
         <Choice options={partyOptions} value={giverParty} onChange={setGiverParty} />
-        <Field label="Received by" value={receiverName} onChangeText={setReceiverName} />
+        <Label>Received by</Label>
         <Choice options={partyOptions} value={receiverParty} onChange={setReceiverParty} />
       </Card>
 
@@ -282,7 +259,7 @@ export default function NewHandover() {
         <Card>
           <Label>Missing / damaged components (from checklist)</Label>
           {componentLines.map((l) => (
-            <Body key={l.key}>{l.label.trim()} — {l.condition}{l.note ? `: ${l.note}` : ''}</Body>
+            <Body key={l.key}>{l.label.trim()} — {conditionLabel[l.condition]}{l.note ? `: ${l.note}` : ''}</Body>
           ))}
         </Card>
       ) : null}
@@ -292,24 +269,7 @@ export default function NewHandover() {
         <TextInput style={styles.input} value={notes} onChangeText={setNotes} multiline placeholder="Optional" placeholderTextColor={colors.muted} />
       </Card>
 
-      <Card>
-        <SignaturePad label={`Signature — ${giverName || 'person handing over'}`} onChange={setGiverSvg} onDrawingChange={setDrawing} />
-      </Card>
-      <Card>
-        <SignaturePad label={`Signature — ${receiverName || 'person receiving'}`} onChange={setReceiverSvg} onDrawingChange={setDrawing} />
-      </Card>
-
-      {titanSide ? (
-        <Card>
-          <Label>Titan Eye+ store stamp</Label>
-          {stampUri ? <Image source={{ uri: stampUri }} style={{ width: '100%', height: 180, borderRadius: 8 }} resizeMode="contain" /> : null}
-          <View style={{ gap: space.sm }}>
-            <Button title={stampUri ? 'Retake stamp photo' : '📷 Photograph the stamp'} variant="secondary"
-              onPress={async () => { const uri = await takePhoto(); if (uri) setStampUri(uri); }} />
-          </View>
-        </Card>
-      ) : null}
-
+      <Body muted>After saving you can attach documents: the signed and stamped receiving slip, a delivery note or photos.</Body>
       <Button title="Save handover" onPress={() => void save()} busy={saving} />
     </Screen>
   );

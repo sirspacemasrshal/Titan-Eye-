@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 
 import { db } from '@/db/powersync';
-import { type ComponentCheckRow, useComponentChecklist, useJob, useJobChairUnits } from '@/db/queries';
+import { type ComponentCheckRow, installBlocker, useComponentChecklist, useDeliveries, useJob, useJobChairUnits } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
-import { Body, Button, Card, Choice, Label, Screen, styles, Title } from '@/ui/components';
+import { Banner, Body, Button, Card, Choice, Label, Screen, styles, Title } from '@/ui/components';
 import { type Condition, conditionOptions, handlingLabel, phaseLabel, workLabel } from '@/ui/labels';
 import { PhotoStrip } from '@/ui/PhotoStrip';
 import { colors, space } from '@/ui/theme';
@@ -26,9 +26,17 @@ export default function ChairUnitScreen() {
   const phase: Phase = chosenPhase && phases.includes(chosenPhase) ? chosenPhase : phases[0] ?? 'after_dismantling';
 
   const { data: checklist } = useComponentChecklist(acuId, phase);
+  const { data: deliveries } = useDeliveries(id);
   const editable = job?.status === 'in_progress';
 
   if (!unit || !job) return <Screen><Body muted>Loading…</Body></Screen>;
+
+  // Execution order: installation only after dismantling (and delivery, if moved).
+  const blocked = unit.work === 'dismantle' ? null : installBlocker({
+    needsDismantling: unit.work === 'both', dismantledAt: unit.dismantled_at,
+    originId: unit.origin_id, destinationId: unit.destination_id, assetId: unit.chair_unit_id, deliveries,
+  });
+  const phaseEditable = editable && !(phase === 'before_installation' && blocked);
 
   const setCondition = async (row: ComponentCheckRow, condition: Condition) => {
     if (row.check_id) {
@@ -43,6 +51,11 @@ export default function ChairUnitScreen() {
         [newId(), acuId, row.component_id, phase, condition, userId, nowIso()],
       );
     }
+  };
+
+  // Deselect: the check is soft-deleted, so the component counts as not checked again.
+  const clearCondition = async (row: ComponentCheckRow) => {
+    if (row.check_id) await db.execute('UPDATE component_checks SET deleted_at = ? WHERE id = ?', [nowIso(), row.check_id]);
   };
 
   const markRemainingPresent = async () => {
@@ -85,7 +98,8 @@ export default function ChairUnitScreen() {
         {unit.work !== 'dismantle' ? (
           unit.installed_at
             ? <Body>✅ Installed {new Date(unit.installed_at).toLocaleString()}</Body>
-            : editable ? <Button title="Mark installed" onPress={() => stamp('installed_at', 'installed')} /> : null
+            : editable && !blocked ? <Button title="Mark installed" onPress={() => stamp('installed_at', 'installed')} />
+              : editable ? <Banner tone="warn">Installation: {blocked}</Banner> : null
         ) : null}
       </Card>
 
@@ -94,20 +108,21 @@ export default function ChairUnitScreen() {
         <Choice options={phases.map((p) => ({ value: p, label: phaseLabel[p] }))} value={phase} onChange={setPhase} />
       ) : <Body muted>{phaseLabel[phase]}</Body>}
       <Body muted>{done} of {checklist.length} checked</Body>
-      {editable && done < checklist.length ? (
-        <Button title="Mark all unchecked as Present" variant="secondary" onPress={markRemainingPresent} />
+      {phase === 'before_installation' && blocked && editable ? <Banner tone="warn">Locked until the earlier steps are done. {blocked}</Banner> : null}
+      {phaseEditable && done < checklist.length ? (
+        <Button title="Mark all unchecked as Available" variant="secondary" onPress={markRemainingPresent} />
       ) : null}
 
       {checklist.map((row) => (
-        <ComponentRow key={`${phase}-${row.component_id}`} row={row} editable={editable} assignmentId={id}
-          onCondition={(c) => void setCondition(row, c)} />
+        <ComponentRow key={`${phase}-${row.component_id}`} row={row} editable={phaseEditable} assignmentId={id}
+          onCondition={(c) => void setCondition(row, c)} onClear={() => void clearCondition(row)} />
       ))}
     </Screen>
   );
 }
 
-function ComponentRow({ row, editable, assignmentId, onCondition }: {
-  row: ComponentCheckRow; editable: boolean; assignmentId: string; onCondition: (c: Condition) => void;
+function ComponentRow({ row, editable, assignmentId, onCondition, onClear }: {
+  row: ComponentCheckRow; editable: boolean; assignmentId: string; onCondition: (c: Condition) => void; onClear: () => void;
 }) {
   // While typing, the draft wins; otherwise show the saved (possibly synced) note.
   const [draft, setNote] = useState<string | null>(null);
@@ -124,12 +139,12 @@ function ComponentRow({ row, editable, assignmentId, onCondition }: {
   return (
     <Card>
       <Text style={styles.navTitle}>{row.sort_order}. {row.name}</Text>
-      <Choice options={conditionOptions} value={row.condition as Condition | null} onChange={onCondition} disabled={!editable} />
+      <Choice options={conditionOptions} value={row.condition as Condition | null} onChange={onCondition} onClear={onClear} disabled={!editable} />
       {row.check_id && (needsDetail || row.note) ? (
         <View style={{ gap: space.sm }}>
           <TextInput
             style={[styles.input, needsDetail && !note && { borderColor: colors.damaged }]}
-            placeholder={needsDetail ? 'What is missing / damaged?' : 'Note'}
+            placeholder={needsDetail ? 'What was repaired / is damaged?' : 'Note'}
             placeholderTextColor={colors.muted}
             value={note}
             onChangeText={setNote}

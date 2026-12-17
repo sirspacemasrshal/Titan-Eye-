@@ -13,7 +13,7 @@ import { db } from '@/db/powersync';
 import { nowIso } from './ids';
 import { supabase } from './supabase';
 
-export type Bucket = 'photos' | 'signatures';
+export type Bucket = 'photos' | 'signatures' | 'documents';
 
 const evidenceDir = new Directory(Paths.document, 'evidence');
 
@@ -51,6 +51,32 @@ export async function saveImage(bucket: Bucket, path: string, sourceUri: string)
   new File(sourceUri).copy(target);
   await enqueue(bucket, path, 'image/jpeg', target);
   return path;
+}
+
+/** Keep a copy of any file (a generated PDF, a scanned signed copy) and queue it. Returns the storage path. */
+export async function saveFile(bucket: Bucket, path: string, sourceUri: string, contentType: string): Promise<string> {
+  ensureDir();
+  const target = localFileFor(path);
+  if (target.exists) target.delete();
+  new File(sourceUri).copy(target);
+  await enqueue(bucket, path, contentType, target);
+  return path;
+}
+
+/**
+ * Local copy of a file uploaded from another phone (or cleared from this
+ * one): downloaded once from the private bucket. Needs a signal.
+ */
+export async function downloadToLocal(bucket: Bucket, path: string): Promise<string> {
+  const existing = localUri(path);
+  if (existing) return existing;
+  const { data, error } = await supabase.storage.from(bucket).download(path);
+  if (error || !data) throw new Error(error?.message ?? 'Download failed');
+  ensureDir();
+  const target = localFileFor(path);
+  target.create();
+  target.write(new Uint8Array(await data.arrayBuffer()));
+  return target.uri;
 }
 
 /** Store SVG text (a signature) and queue it for upload. Returns the storage path. */

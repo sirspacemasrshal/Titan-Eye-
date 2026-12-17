@@ -22,7 +22,7 @@ select results_eq(
                          '0000000d-0000-4000-8000-000000000001',   -- trial lens set
                          '0000000d-0000-4000-8000-000000000003')   -- autorefractometer
       order by asset_name $$,
-  $$ values ('AutoRefractometer', 'Titan Eye+ Sample Store A', 'Store A Manager'),
+  $$ values ('Auto Refractometer', 'Titan Eye+ Sample Store A', 'Store A Manager'),
             ('Slit Lamp',         'Titan Eye+ Sample Store B', 'Store B Manager'),
             ('Trial Lens Set',    'Titan Eye+ Sample Store A', 'Store A Manager') $$,
   'Items: transported -> Store B, handed to staff / packed -> Store A');

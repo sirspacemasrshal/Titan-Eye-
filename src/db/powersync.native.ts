@@ -63,15 +63,31 @@ async function applyToSupabase(op: CrudEntry) {
   if (result.error) throw result.error;
 }
 
+// One local save (transaction) = one server transaction, so changes that only
+// make sense together (e.g. reordering stops) arrive together. RLS and all
+// database rules apply as for single-row writes. Falls back to row-by-row if
+// the server does not have apply_changes yet.
+let batchUploads = true;
+
+async function applyTransaction(crud: CrudEntry[]) {
+  if (batchUploads) {
+    const { error } = await supabase.rpc('apply_changes', {
+      p_ops: crud.map((op) => ({ op: op.op, type: op.table, id: op.id, data: op.opData ?? null })),
+    });
+    if (!error) return;
+    if ((error as { code?: string }).code !== 'PGRST202') throw error; // PGRST202 = function not found
+    batchUploads = false;
+  }
+  for (const op of crud) await applyToSupabase(op);
+}
+
 const upload: MutationUploader = async ({ database }) => {
   const transaction = await database.getNextCrudTransaction();
   if (!transaction) return;
 
-  let index = 0;
+  const index = 0; // the whole transaction succeeds or fails together
   try {
-    for (; index < transaction.crud.length; index++) {
-      await applyToSupabase(transaction.crud[index]);
-    }
+    await applyTransaction(transaction.crud);
     await transaction.complete();
   } catch (error) {
     if (!isFatal(error)) throw error; // offline / server hiccup: retried later

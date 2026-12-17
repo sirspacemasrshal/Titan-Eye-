@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { Alert, Text } from 'react-native';
 
 import { db } from '@/db/powersync';
-import { useHandovers, useJob, useJobChairUnits, useJobItems } from '@/db/queries';
+import { useDeliveries, useHandovers, useJob, useJobChairUnits, useJobItems } from '@/db/queries';
 import { Banner, Body, Button, Card, Label, NavRow, Screen, Title } from '@/ui/components';
-import { statusLabel, workLabel } from '@/ui/labels';
+import { parseServiceTypes, serviceCategoryLabel, shortId, serviceTypeLabel, serviceTypesText, statusLabel, workLabel } from '@/ui/labels';
 import { SyncBanner } from '@/ui/SyncBanner';
 import { colors } from '@/ui/theme';
 
@@ -17,17 +17,52 @@ export default function JobOverview() {
   const { data: chairUnits } = useJobChairUnits(id);
   const { data: items } = useJobItems(id);
   const { data: handovers } = useHandovers(id);
+  const { data: deliveries } = useDeliveries(id);
+  const { data: stopCount } = useQuery<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM assignment_stops WHERE assignment_id = ? AND deleted_at IS NULL', [id]);
   const { data: checkCounts } = useQuery<{ acu_id: string; n: number }>(
     `SELECT cc.assignment_chair_unit_id AS acu_id, count(*) AS n
      FROM component_checks cc JOIN assignment_chair_units acu ON acu.id = cc.assignment_chair_unit_id
      WHERE acu.assignment_id = ? AND cc.deleted_at IS NULL GROUP BY cc.assignment_chair_unit_id`,
     [id],
   );
+  const { data: people } = useQuery<{ creator_name: string | null; creator_role: string | null; engineer_name: string | null; engineer_id: string | null }>(
+    `SELECT c.full_name AS creator_name, c.role AS creator_role, e.full_name AS engineer_name, a.service_engineer_id AS engineer_id
+     FROM assignments a LEFT JOIN profiles c ON c.id = a.created_by LEFT JOIN profiles e ON e.id = a.service_engineer_id
+     WHERE a.id = ?`, [id]);
+  const { data: engineerChanges } = useQuery<{ id: string; changed_at: string; from_name: string | null; to_name: string | null; by_name: string | null }>(
+    `SELECT x.id, x.changed_at, f.full_name AS from_name, t.full_name AS to_name, b.full_name AS by_name
+     FROM assignment_engineer_changes x
+     LEFT JOIN profiles f ON f.id = x.from_engineer_id LEFT JOIN profiles t ON t.id = x.to_engineer_id
+     LEFT JOIN profiles b ON b.id = x.changed_by
+     WHERE x.assignment_id = ? AND x.deleted_at IS NULL ORDER BY x.changed_at`, [id]);
   const [starting, setStarting] = useState(false);
 
   if (!job) return <Screen><Body muted>Loading job…</Body></Screen>;
 
   const editable = job.status === 'in_progress';
+  const types = parseServiceTypes(job.service_types);
+
+  // Execution order progress: Dismantling → Transportation → Installation.
+  const toDismantle = [
+    ...chairUnits.filter((u) => u.work !== 'install').map((u) => !!u.dismantled_at),
+    ...items.filter((i) => i.category === 'optical_item' && i.dismantled_at).map(() => true),
+  ];
+  const moving = [
+    ...chairUnits.filter((u) => u.origin_id !== u.destination_id).map((u) => ({ asset: u.chair_unit_id, dest: u.destination_id })),
+    ...items.filter((i) => i.origin_id && i.origin_id !== i.destination_id && i.condition !== 'not_available')
+      .map((i) => ({ asset: i.equipment_id, dest: i.destination_id })),
+  ];
+  const delivered = moving.filter((m) => deliveries.some((d) => d.asset_id === m.asset && d.to_location_id === m.dest)).length;
+  const toInstall = [
+    ...chairUnits.filter((u) => u.work !== 'dismantle').map((u) => !!u.installed_at),
+    ...items.filter((i) => i.category === 'optical_item' && (i.handling === 'install' || i.installed_at)).map((i) => !!i.installed_at),
+  ];
+  const progress: Record<string, string> = {
+    dismantling: `${toDismantle.filter(Boolean).length}/${toDismantle.length} dismantled`,
+    transportation: `${delivered}/${moving.length} delivered`,
+    installation: `${toInstall.filter(Boolean).length}/${toInstall.length} installed`,
+  };
   const optical = items.filter((i) => i.category === 'optical_item');
   const lab = items.filter((i) => i.category === 'lab_fitting');
   const recorded = (list: typeof items) => list.filter((i) => i.condition).length;
@@ -53,11 +88,30 @@ export default function JobOverview() {
       <Card>
         <Title>{job.store_name}</Title>
         <Body muted>{[job.store_code, job.city, job.scheduled_date].filter(Boolean).join(' · ')}</Body>
+        {types.length ? <Body>Service: {serviceTypesText(types)}</Body>
+          : job.service_category ? <Body>Service: {serviceCategoryLabel[job.service_category]}</Body> : null}
         <Text style={{ fontWeight: '700', color: editable ? colors.primary : colors.muted }}>{statusLabel[job.status]}</Text>
+        {people[0] ? (
+          <>
+            <Body>Service Engineer: {people[0].engineer_name ?? '—'}{people[0].engineer_id ? ` (ID ${shortId(people[0].engineer_id)})` : ''}</Body>
+            <Body muted>Created by {people[0].creator_name ?? '—'}{people[0].creator_role === 'admin' ? ' (admin)' : ''}</Body>
+          </>
+        ) : null}
         {job.notes ? <Body>{job.notes}</Body> : null}
+        {job.status === 'draft' || job.status === 'in_progress' ? (
+          <Button title="Edit plan" variant="secondary"
+            onPress={() => router.push({ pathname: '/new-service-job', params: { jobId: id } })} />
+        ) : null}
         {job.status === 'draft' ? <Button title="Start job" onPress={start} busy={starting} /> : null}
         {job.status === 'completed' ? <Banner tone="ok">This job is completed. Records are read-only.</Banner> : null}
       </Card>
+
+      {types.length ? (
+        <Card>
+          <Label>Progress (in this order)</Label>
+          {types.map((t, i) => <Body key={t}>{i + 1}. {serviceTypeLabel[t]}: {progress[t]}</Body>)}
+        </Card>
+      ) : null}
 
       <Label>A. Chair Unit work</Label>
       {chairUnits.length === 0 ? <Body muted>No Chair Unit in this job.</Body> : null}
@@ -89,11 +143,19 @@ export default function JobOverview() {
         onPress={() => router.push({ pathname: '/job/[id]/items/[category]', params: { id, category: 'lab_fitting' } })}
       />
 
+      {stopCount[0]?.n ? (
+        <NavRow
+          title={`Route · ${stopCount[0].n} stops`}
+          subtitle="Pickup and drop stops, map, and what goes where"
+          onPress={() => router.push({ pathname: '/job/[id]/route', params: { id } })}
+        />
+      ) : null}
+
       <Label>D. Handovers</Label>
       {handovers.map((h) => (
         <NavRow
           key={h.id}
-          title={`${h.giver_name} → ${h.receiver_name}`}
+          title={`Handed over by ${h.giver_name}`}
           subtitle={`${h.from_name} → ${h.to_name} · ${new Date(h.handed_over_at).toLocaleString()} · ${h.line_count} item(s)`}
           onPress={() => router.push({ pathname: '/job/[id]/handover/[handoverId]', params: { id, handoverId: h.id } })}
         />
@@ -102,6 +164,28 @@ export default function JobOverview() {
         <Button title="+ New handover" variant="secondary"
           onPress={() => router.push({ pathname: '/job/[id]/handover/new', params: { id } })} />
       ) : handovers.length === 0 ? <Body muted>No handovers recorded.</Body> : null}
+
+      {job.status === 'in_progress' || job.status === 'completed' ? (
+        <>
+          <Label>E. Receiving slips</Label>
+          <NavRow
+            title="Receiving slips"
+            subtitle="Generate, share and upload the signed copy"
+            onPress={() => router.push({ pathname: '/job/[id]/documents', params: { id } })}
+          />
+        </>
+      ) : null}
+
+      {engineerChanges.length > 1 ? (
+        <Card>
+          <Label>Service Engineer history</Label>
+          {engineerChanges.map((c) => (
+            <Body key={c.id} muted>
+              {new Date(c.changed_at).toLocaleString()}: {c.from_name ? `${c.from_name} → ` : ''}{c.to_name ?? 'nobody'}{c.by_name ? ` (by ${c.by_name})` : ''}
+            </Body>
+          ))}
+        </Card>
+      ) : null}
 
       {editable ? (
         <>

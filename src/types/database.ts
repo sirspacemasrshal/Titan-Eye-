@@ -42,11 +42,14 @@ export type Database = {
           deleted_at: string | null;
           destination_location_id: string;
           dismantled_at: string | null;
+          drop_stop_id: string | null;
           handling: Database["public"]["Enums"]["handling_option"] | null;
           id: string;
           installed_at: string | null;
           notes: string | null;
           origin_location_id: string;
+          pickup_stop_id: string | null;
+          slip_no: number | null;
           updated_at: string;
           work: Database["public"]["Enums"]["chair_unit_work"];
         };
@@ -58,11 +61,14 @@ export type Database = {
           deleted_at?: string | null;
           destination_location_id: string;
           dismantled_at?: string | null;
+          drop_stop_id?: string | null;
           handling?: Database["public"]["Enums"]["handling_option"] | null;
           id?: string;
           installed_at?: string | null;
           notes?: string | null;
           origin_location_id: string;
+          pickup_stop_id?: string | null;
+          slip_no?: number | null;
           updated_at?: string;
           work: Database["public"]["Enums"]["chair_unit_work"];
         };
@@ -73,11 +79,14 @@ export type Database = {
           deleted_at?: string | null;
           destination_location_id?: string;
           dismantled_at?: string | null;
+          drop_stop_id?: string | null;
           handling?: Database["public"]["Enums"]["handling_option"] | null;
           id?: string;
           installed_at?: string | null;
           notes?: string | null;
           origin_location_id?: string;
+          pickup_stop_id?: string | null;
+          slip_no?: number | null;
           updated_at?: string;
           work?: Database["public"]["Enums"]["chair_unit_work"];
         };
@@ -104,10 +113,90 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "assignment_chair_units_drop_stop_id_fkey";
+            columns: ["drop_stop_id"];
+            isOneToOne: false;
+            referencedRelation: "assignment_stops";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "assignment_chair_units_origin_location_id_fkey";
             columns: ["origin_location_id"];
             isOneToOne: false;
             referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_chair_units_pickup_stop_id_fkey";
+            columns: ["pickup_stop_id"];
+            isOneToOne: false;
+            referencedRelation: "assignment_stops";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assignment_engineer_changes: {
+        Row: {
+          assignment_id: string;
+          changed_at: string;
+          changed_by: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          from_engineer_id: string | null;
+          id: string;
+          to_engineer_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assignment_id: string;
+          changed_at?: string;
+          changed_by?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          from_engineer_id?: string | null;
+          id?: string;
+          to_engineer_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          assignment_id?: string;
+          changed_at?: string;
+          changed_by?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          from_engineer_id?: string | null;
+          id?: string;
+          to_engineer_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assignment_engineer_changes_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_engineer_changes_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_engineer_changes_from_engineer_id_fkey";
+            columns: ["from_engineer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_engineer_changes_to_engineer_id_fkey";
+            columns: ["to_engineer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
         ];
@@ -120,10 +209,16 @@ export type Database = {
           created_at: string;
           deleted_at: string | null;
           destination_location_id: string;
+          dismantled_at: string | null;
+          drop_stop_id: string | null;
           equipment_id: string;
           handling: Database["public"]["Enums"]["handling_option"];
           id: string;
+          installed_at: string | null;
           instructions: string | null;
+          origin_location_id: string | null;
+          pickup_stop_id: string | null;
+          slip_no: number | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -134,10 +229,16 @@ export type Database = {
           created_at?: string;
           deleted_at?: string | null;
           destination_location_id: string;
+          dismantled_at?: string | null;
+          drop_stop_id?: string | null;
           equipment_id: string;
           handling: Database["public"]["Enums"]["handling_option"];
           id?: string;
+          installed_at?: string | null;
           instructions?: string | null;
+          origin_location_id?: string | null;
+          pickup_stop_id?: string | null;
+          slip_no?: number | null;
           updated_at?: string;
         };
         Update: {
@@ -147,10 +248,16 @@ export type Database = {
           created_at?: string;
           deleted_at?: string | null;
           destination_location_id?: string;
+          dismantled_at?: string | null;
+          drop_stop_id?: string | null;
           equipment_id?: string;
           handling?: Database["public"]["Enums"]["handling_option"];
           id?: string;
+          installed_at?: string | null;
           instructions?: string | null;
+          origin_location_id?: string | null;
+          pickup_stop_id?: string | null;
+          slip_no?: number | null;
           updated_at?: string;
         };
         Relationships: [
@@ -169,10 +276,101 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "assignment_items_drop_stop_id_fkey";
+            columns: ["drop_stop_id"];
+            isOneToOne: false;
+            referencedRelation: "assignment_stops";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "assignment_items_equipment_id_fkey";
             columns: ["equipment_id"];
             isOneToOne: false;
             referencedRelation: "equipment";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_items_origin_location_id_fkey";
+            columns: ["origin_location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_items_pickup_stop_id_fkey";
+            columns: ["pickup_stop_id"];
+            isOneToOne: false;
+            referencedRelation: "assignment_stops";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assignment_stops: {
+        Row: {
+          address: string | null;
+          assignment_id: string;
+          coords_source: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          latitude: number | null;
+          leg_distance_m: number | null;
+          leg_duration_s: number | null;
+          location_id: string;
+          longitude: number | null;
+          place_id: string | null;
+          seq: number;
+          stop_type: Database["public"]["Enums"]["stop_type"];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          address?: string | null;
+          assignment_id: string;
+          coords_source?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          latitude?: number | null;
+          leg_distance_m?: number | null;
+          leg_duration_s?: number | null;
+          location_id: string;
+          longitude?: number | null;
+          place_id?: string | null;
+          seq: number;
+          stop_type: Database["public"]["Enums"]["stop_type"];
+          updated_at?: string;
+        };
+        Update: {
+          address?: string | null;
+          assignment_id?: string;
+          coords_source?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          latitude?: number | null;
+          leg_distance_m?: number | null;
+          leg_duration_s?: number | null;
+          location_id?: string;
+          longitude?: number | null;
+          place_id?: string | null;
+          seq?: number;
+          stop_type?: Database["public"]["Enums"]["stop_type"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assignment_stops_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_stops_location_id_fkey";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
             referencedColumns: ["id"];
           },
         ];
@@ -230,6 +428,10 @@ export type Database = {
           id: string;
           notes: string | null;
           scheduled_date: string | null;
+          service_category:
+            Database["public"]["Enums"]["service_category"] | null;
+          service_engineer_id: string | null;
+          service_types: Database["public"]["Enums"]["service_type"][] | null;
           started_at: string | null;
           started_by: string | null;
           status: Database["public"]["Enums"]["assignment_status"];
@@ -246,6 +448,10 @@ export type Database = {
           id?: string;
           notes?: string | null;
           scheduled_date?: string | null;
+          service_category?:
+            Database["public"]["Enums"]["service_category"] | null;
+          service_engineer_id?: string | null;
+          service_types?: Database["public"]["Enums"]["service_type"][] | null;
           started_at?: string | null;
           started_by?: string | null;
           status?: Database["public"]["Enums"]["assignment_status"];
@@ -261,6 +467,10 @@ export type Database = {
           id?: string;
           notes?: string | null;
           scheduled_date?: string | null;
+          service_category?:
+            Database["public"]["Enums"]["service_category"] | null;
+          service_engineer_id?: string | null;
+          service_types?: Database["public"]["Enums"]["service_type"][] | null;
           started_at?: string | null;
           started_by?: string | null;
           status?: Database["public"]["Enums"]["assignment_status"];
@@ -278,6 +488,13 @@ export type Database = {
           {
             foreignKeyName: "assignments_created_by_fkey";
             columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignments_service_engineer_id_fkey";
+            columns: ["service_engineer_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -625,6 +842,78 @@ export type Database = {
         };
         Relationships: [];
       };
+      handover_documents: {
+        Row: {
+          assignment_id: string;
+          content_type: string;
+          created_at: string;
+          deleted_at: string | null;
+          file_name: string | null;
+          handover_id: string;
+          id: string;
+          storage_path: string;
+          updated_at: string;
+          uploaded_at: string;
+          uploaded_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          assignment_id: string;
+          content_type: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          file_name?: string | null;
+          handover_id: string;
+          id?: string;
+          storage_path: string;
+          updated_at?: string;
+          uploaded_at?: string;
+          uploaded_by?: string | null;
+        };
+        Update: {
+          assignment_id?: string;
+          content_type?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          file_name?: string | null;
+          handover_id?: string;
+          id?: string;
+          storage_path?: string;
+          updated_at?: string;
+          uploaded_at?: string;
+          uploaded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "handover_documents_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "handover_documents_handover_id_fkey";
+            columns: ["handover_id"];
+            isOneToOne: false;
+            referencedRelation: "current_custody";
+            referencedColumns: ["handover_id"];
+          },
+          {
+            foreignKeyName: "handover_documents_handover_id_fkey";
+            columns: ["handover_id"];
+            isOneToOne: false;
+            referencedRelation: "handovers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "handover_documents_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       handover_lines: {
         Row: {
           chair_unit_id: string | null;
@@ -718,7 +1007,7 @@ export type Database = {
           handed_over_at: string;
           id: string;
           notes: string | null;
-          receiver_name: string;
+          receiver_name: string | null;
           receiver_party: Database["public"]["Enums"]["handover_party"];
           receiver_profile_id: string | null;
           receiver_signature_path: string | null;
@@ -740,7 +1029,7 @@ export type Database = {
           handed_over_at?: string;
           id?: string;
           notes?: string | null;
-          receiver_name: string;
+          receiver_name?: string | null;
           receiver_party: Database["public"]["Enums"]["handover_party"];
           receiver_profile_id?: string | null;
           receiver_signature_path?: string | null;
@@ -761,7 +1050,7 @@ export type Database = {
           handed_over_at?: string;
           id?: string;
           notes?: string | null;
-          receiver_name?: string;
+          receiver_name?: string | null;
           receiver_party?: Database["public"]["Enums"]["handover_party"];
           receiver_profile_id?: string | null;
           receiver_signature_path?: string | null;
@@ -862,10 +1151,15 @@ export type Database = {
           city: string | null;
           contact_name: string | null;
           contact_phone: string | null;
+          coords_source: string | null;
           created_at: string;
+          created_by: string | null;
           deleted_at: string | null;
           id: string;
+          latitude: number | null;
+          longitude: number | null;
           name: string;
+          place_id: string | null;
           store_code: string | null;
           type: Database["public"]["Enums"]["location_type"];
           updated_at: string;
@@ -876,10 +1170,15 @@ export type Database = {
           city?: string | null;
           contact_name?: string | null;
           contact_phone?: string | null;
+          coords_source?: string | null;
           created_at?: string;
+          created_by?: string | null;
           deleted_at?: string | null;
           id?: string;
+          latitude?: number | null;
+          longitude?: number | null;
           name: string;
+          place_id?: string | null;
           store_code?: string | null;
           type: Database["public"]["Enums"]["location_type"];
           updated_at?: string;
@@ -889,15 +1188,28 @@ export type Database = {
           city?: string | null;
           contact_name?: string | null;
           contact_phone?: string | null;
+          coords_source?: string | null;
           created_at?: string;
+          created_by?: string | null;
           deleted_at?: string | null;
           id?: string;
+          latitude?: number | null;
+          longitude?: number | null;
           name?: string;
+          place_id?: string | null;
           store_code?: string | null;
           type?: Database["public"]["Enums"]["location_type"];
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "locations_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       photos: {
         Row: {
@@ -1009,6 +1321,172 @@ export type Database = {
         };
         Relationships: [];
       };
+      service_documents: {
+        Row: {
+          assignment_id: string;
+          created_at: string;
+          deleted_at: string | null;
+          generated_at: string;
+          generated_by: string | null;
+          handover_id: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["document_kind"];
+          location_id: string;
+          notes: string | null;
+          pdf_path: string;
+          shared_at: string | null;
+          shared_by: string | null;
+          status: Database["public"]["Enums"]["document_status"];
+          updated_at: string;
+          verified_at: string | null;
+          verified_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          assignment_id: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          generated_at?: string;
+          generated_by?: string | null;
+          handover_id?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["document_kind"];
+          location_id: string;
+          notes?: string | null;
+          pdf_path: string;
+          shared_at?: string | null;
+          shared_by?: string | null;
+          status?: Database["public"]["Enums"]["document_status"];
+          updated_at?: string;
+          verified_at?: string | null;
+          verified_by?: string | null;
+        };
+        Update: {
+          assignment_id?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          generated_at?: string;
+          generated_by?: string | null;
+          handover_id?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["document_kind"];
+          location_id?: string;
+          notes?: string | null;
+          pdf_path?: string;
+          shared_at?: string | null;
+          shared_by?: string | null;
+          status?: Database["public"]["Enums"]["document_status"];
+          updated_at?: string;
+          verified_at?: string | null;
+          verified_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "service_documents_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_documents_generated_by_fkey";
+            columns: ["generated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_documents_handover_id_fkey";
+            columns: ["handover_id"];
+            isOneToOne: false;
+            referencedRelation: "current_custody";
+            referencedColumns: ["handover_id"];
+          },
+          {
+            foreignKeyName: "service_documents_handover_id_fkey";
+            columns: ["handover_id"];
+            isOneToOne: false;
+            referencedRelation: "handovers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_documents_location_id_fkey";
+            columns: ["location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_documents_shared_by_fkey";
+            columns: ["shared_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_documents_verified_by_fkey";
+            columns: ["verified_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      signed_copies: {
+        Row: {
+          content_type: string;
+          created_at: string;
+          deleted_at: string | null;
+          document_id: string;
+          id: string;
+          page_no: number;
+          storage_path: string;
+          updated_at: string;
+          uploaded_at: string;
+          uploaded_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          content_type: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          document_id: string;
+          id?: string;
+          page_no?: number;
+          storage_path: string;
+          updated_at?: string;
+          uploaded_at?: string;
+          uploaded_by?: string | null;
+        };
+        Update: {
+          content_type?: string;
+          created_at?: string;
+          deleted_at?: string | null;
+          document_id?: string;
+          id?: string;
+          page_no?: number;
+          storage_path?: string;
+          updated_at?: string;
+          uploaded_at?: string;
+          uploaded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "signed_copies_document_id_fkey";
+            columns: ["document_id"];
+            isOneToOne: false;
+            referencedRelation: "service_documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "signed_copies_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       current_custody: {
@@ -1051,12 +1529,27 @@ export type Database = {
       };
     };
     Functions: {
-      check_handling_destination: {
-        Args: {
-          p_assignment_id: string;
-          p_destination_id: string;
-          p_handling: Database["public"]["Enums"]["handling_option"];
-        };
+      apply_changes: { Args: { p_ops: Json }; Returns: undefined };
+      check_handling_destination:
+        | {
+            Args: {
+              p_assignment_id: string;
+              p_destination_id: string;
+              p_handling: Database["public"]["Enums"]["handling_option"];
+            };
+            Returns: undefined;
+          }
+        | {
+            Args: {
+              p_assignment_id: string;
+              p_destination_id: string;
+              p_handling: Database["public"]["Enums"]["handling_option"];
+              p_origin_id: string;
+            };
+            Returns: undefined;
+          };
+      save_route: {
+        Args: { p_allocations: Json; p_assignment_id: string; p_stops: Json };
         Returns: undefined;
       };
     };
@@ -1066,18 +1559,31 @@ export type Database = {
       chair_unit_type: "doctor" | "optical";
       chair_unit_work: "install" | "dismantle" | "both";
       check_phase: "after_dismantling" | "before_installation";
+      document_kind: "pickup" | "drop" | "service";
+      document_status:
+        "generated" | "shared" | "signed_copy_uploaded" | "verified";
       equipment_category: "optical_item" | "lab_fitting";
       handling_option:
         | "transport"
         | "company_storage"
         | "packed_at_store"
-        | "leave_with_store_staff";
+        | "leave_with_store_staff"
+        | "install";
       handover_line_type: "chair_unit" | "component" | "equipment";
       handover_party: "company" | "titan_eye" | "other";
-      item_condition: "present" | "missing" | "damaged";
+      item_condition: "present" | "missing" | "damaged" | "not_available";
       location_type:
         "titan_store" | "company_office" | "company_vehicle" | "other";
-      user_role: "management" | "technician";
+      service_category:
+        | "installation"
+        | "dismantle"
+        | "installation_and_dismantle"
+        | "dismantle_and_transport"
+        | "dismantle_transport_installation"
+        | "transport_and_installation";
+      service_type: "dismantling" | "transportation" | "installation";
+      stop_type: "pickup" | "drop" | "both";
+      user_role: "admin" | "service_engineer";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -1213,23 +1719,41 @@ export const Constants = {
       chair_unit_type: ["doctor", "optical"],
       chair_unit_work: ["install", "dismantle", "both"],
       check_phase: ["after_dismantling", "before_installation"],
+      document_kind: ["pickup", "drop", "service"],
+      document_status: [
+        "generated",
+        "shared",
+        "signed_copy_uploaded",
+        "verified",
+      ],
       equipment_category: ["optical_item", "lab_fitting"],
       handling_option: [
         "transport",
         "company_storage",
         "packed_at_store",
         "leave_with_store_staff",
+        "install",
       ],
       handover_line_type: ["chair_unit", "component", "equipment"],
       handover_party: ["company", "titan_eye", "other"],
-      item_condition: ["present", "missing", "damaged"],
+      item_condition: ["present", "missing", "damaged", "not_available"],
       location_type: [
         "titan_store",
         "company_office",
         "company_vehicle",
         "other",
       ],
-      user_role: ["management", "technician"],
+      service_category: [
+        "installation",
+        "dismantle",
+        "installation_and_dismantle",
+        "dismantle_and_transport",
+        "dismantle_transport_installation",
+        "transport_and_installation",
+      ],
+      service_type: ["dismantling", "transportation", "installation"],
+      stop_type: ["pickup", "drop", "both"],
+      user_role: ["admin", "service_engineer"],
     },
   },
 } as const;

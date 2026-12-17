@@ -42,7 +42,9 @@
           "photosPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sharing",
+      "expo-maps"
     ],
     "experiments": {
       "typedRoutes": true,

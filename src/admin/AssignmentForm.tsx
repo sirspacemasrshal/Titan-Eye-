@@ -5,8 +5,13 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { newId } from '@/lib/ids';
+import { AllocationPicker } from '@/maps/AllocationPicker';
+import {
+  type Allocation, allocationProblem, defaultAllocation, draftsFromRows, newStop, type StopDraft, stopProblems,
+} from '@/maps/stops';
+import { StopsEditor } from '@/maps/StopsEditor';
 import { Banner, Body, Button, Card, Choice, Field, Label, Row, styles } from '@/ui/components';
-import { handlingLabel, workLabel } from '@/ui/labels';
+import { handlingLabel, type ServiceType, serviceTypeLabel, serviceTypeOrder, workLabel } from '@/ui/labels';
 import { colors, space } from '@/ui/theme';
 import type {
   AssignmentDraft, AssignmentRecord, Handling, ItemDraft, NewChairUnit, NewEquipment, ReferenceData, UnitDraft, Work,
@@ -14,6 +19,10 @@ import type {
 
 const handlingOptions = (['transport', 'company_storage', 'packed_at_store', 'leave_with_store_staff'] as Handling[])
   .map((h) => ({ value: h, label: handlingLabel[h] }));
+// Optical Items can also be installed at the store (review R5); a Chair Unit's
+// install is its "work". Lab Fittings are never installed.
+const itemHandlingOptions = (category: string | undefined) =>
+  category === 'lab_fitting' ? handlingOptions : [...handlingOptions, { value: 'install' as Handling, label: handlingLabel.install }];
 const workOptions = (['dismantle', 'install', 'both'] as Work[]).map((w) => ({ value: w, label: workLabel[w] }));
 
 type Props = {
@@ -23,7 +32,7 @@ type Props = {
 };
 
 export function AssignmentForm({ refData, existing, onSave }: Props) {
-  const { locations, units, technicians, catalog, equipment, custody } = refData;
+  const { locations, units, engineers, catalog, equipment, custody } = refData;
   const stores = locations.filter((l) => l.type === 'titan_store');
   const office = locations.find((l) => l.type === 'company_office');
   const locName = (id: string | null | undefined) => locations.find((l) => l.id === id)?.name ?? '—';
@@ -33,29 +42,41 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   const [storeId, setStoreId] = useState<string | null>(existing?.assignment.store_location_id ?? null);
   const [scheduledDate, setScheduledDate] = useState(existing?.assignment.scheduled_date ?? '');
   const [notes, setNotes] = useState(existing?.assignment.notes ?? '');
-  const [technicianIds, setTechnicianIds] = useState<string[]>(existing?.technicianIds ?? []);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>((existing?.assignment.service_types as ServiceType[] | null) ?? []);
+  const [serviceEngineerId, setServiceEngineerId] = useState<string | null>(existing?.assignment.service_engineer_id ?? null);
+  // Helpers: the rest of the team (the responsible engineer is always on it).
+  const [technicianIds, setTechnicianIds] = useState<string[]>(
+    (existing?.technicianIds ?? []).filter((t) => t !== existing?.assignment.service_engineer_id));
+  const [showElsewhere, setShowElsewhere] = useState(false);
   const [unitDrafts, setUnitDrafts] = useState<UnitDraft[]>(
     existing?.units.map((u) => ({
       rowId: u.id, chairUnitId: u.chair_unit_id, work: u.work, handling: u.handling,
       originId: u.origin_location_id, destinationId: u.destination_location_id,
+      pickupStopId: u.pickup_stop_id, dropStopId: u.drop_stop_id,
     })) ?? [],
   );
   const [itemDrafts, setItemDrafts] = useState<ItemDraft[]>(
     existing?.items.map((i) => ({
       rowId: i.id, equipmentId: i.equipment_id, handling: i.handling,
-      destinationId: i.destination_location_id, instructions: i.instructions ?? '',
+      originId: i.origin_location_id ?? i.destination_location_id, destinationId: i.destination_location_id,
+      instructions: i.instructions ?? '',
+      pickupStopId: i.pickup_stop_id, dropStopId: i.drop_stop_id,
     })) ?? [],
   );
+  const [stops, setStops] = useState<StopDraft[]>(() => (existing?.stops.length
+    ? draftsFromRows(existing.stops, locations)
+    : [newStop(newId(), 'pickup'), newStop(newId(), 'drop')]));
   const [newEquipment, setNewEquipment] = useState<NewEquipment[]>([]);
   const [newUnits, setNewUnits] = useState<NewChairUnit[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Equipment on offer: whatever is currently at the store, anything newly
-  // registered here, and anything already selected.
+  // Equipment on offer: whatever is currently at the store (or, when asked,
+  // anywhere else: a second pickup location), anything newly registered here,
+  // and anything already selected.
   const selectedEquipmentIds = new Set(itemDrafts.map((i) => i.equipmentId));
   const equipmentHere = [
-    ...equipment.filter((e) => whereIs(e.id)?.location_id === storeId || selectedEquipmentIds.has(e.id)),
+    ...equipment.filter((e) => showElsewhere || whereIs(e.id)?.location_id === storeId || selectedEquipmentIds.has(e.id)),
     ...newEquipment.map((n) => ({ id: n.id, catalog_id: n.catalogId, variant: n.variant, label: n.label })),
   ];
 
@@ -70,10 +91,43 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
     if (work === 'install') return storeId;
     if (work === 'both') return null;
     if (handling === 'company_storage') return office?.id ?? null;
-    if (handling === 'packed_at_store' || handling === 'leave_with_store_staff') return storeId;
+    if (handling === 'packed_at_store' || handling === 'leave_with_store_staff' || handling === 'install') return storeId;
     return null;
   };
   const transportTargets = locations.filter((l) => l.id !== storeId && (l.type === 'titan_store' || l.type === 'other'));
+
+  // ---------------- Route stops ----------------
+  const T = serviceTypes.includes('transportation');
+  const stopPlaces = locations.filter((l) => l.type !== 'company_vehicle');
+  const placeOf = (key: string | null) => stops.find((st) => st.key === key)?.place ?? null;
+  const placeName = (id: string) => locName(id) !== '—' ? locName(id) : stops.find((st) => st.place?.locationId === id)?.place?.name ?? '—';
+  // Rows that travel (and so are allocated to stops when the job has Transportation).
+  const unitTravels = (u: UnitDraft) => u.work === 'both'
+    || (u.work === 'dismantle' && (u.handling === 'transport' || u.handling === 'company_storage'))
+    || (u.work === 'install' && u.originId !== storeId);
+  const itemTravels = (i: ItemDraft) => i.handling === 'transport' || i.handling === 'company_storage'
+    || (i.handling === 'install' && i.originId !== storeId);
+  const alloc = (d: { pickupStopId: string | null; dropStopId: string | null }): Allocation =>
+    ({ pickupKey: d.pickupStopId, dropKey: d.dropStopId });
+  // Origin/destination follow the stops for travelling rows (as in the database).
+  const effective = <D extends UnitDraft | ItemDraft>(d: D, travels: boolean): D => {
+    if (!T || !travels) return { ...d, pickupStopId: null, dropStopId: null };
+    const from = placeOf(d.pickupStopId), to = placeOf(d.dropStopId);
+    return { ...d, originId: from?.locationId ?? d.originId, destinationId: to?.locationId ?? '' };
+  };
+  const unitsOut = unitDrafts.map((u) => effective(u, unitTravels(u)));
+  const itemsOut = itemDrafts.map((i) => effective(i, itemTravels(i)));
+  const changeStops = (next: StopDraft[]) => {
+    setStops(next);
+    const keep = (k: string | null) => (k && next.some((st) => st.key === k) ? k : null);
+    setUnitDrafts((p) => p.map((u) => ({ ...u, pickupStopId: keep(u.pickupStopId), dropStopId: keep(u.dropStopId) })));
+    setItemDrafts((p) => p.map((i) => ({ ...i, pickupStopId: keep(i.pickupStopId), dropStopId: keep(i.dropStopId) })));
+  };
+  const firstAlloc = () => {
+    const a = defaultAllocation(stops);
+    return { pickupStopId: a.pickupKey, dropStopId: a.dropKey };
+  };
+  const allocatedKeys = new Set([...unitsOut, ...itemsOut].flatMap((d) => [d.pickupStopId, d.dropStopId]).filter((k): k is string => !!k));
 
   // ---------------- Chair Units ----------------
   const addUnit = (chairUnitId: string) => {
@@ -84,6 +138,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
       rowId: newId(), chairUnitId, work, handling,
       originId: atStore ? storeId! : unitLocation(chairUnitId) ?? office?.id ?? storeId!,
       destinationId: fixedDestination(handling, work) ?? '',
+      ...firstAlloc(),
     }]);
   };
   const updateUnit = (rowId: string, patch: Partial<UnitDraft>) =>
@@ -101,17 +156,37 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
     }));
 
   // ---------------- Items ----------------
-  const toggleItem = (equipmentId: string) =>
-    setItemDrafts((prev) => prev.some((i) => i.equipmentId === equipmentId)
-      ? prev.filter((i) => i.equipmentId !== equipmentId)
-      : [...prev, { rowId: newId(), equipmentId, handling: 'transport', destinationId: '', instructions: '' }]);
+  // An item is picked up where it is now (its origin).
+  const itemOrigin = (equipmentId: string) => whereIs(equipmentId)?.location_id ?? storeId!;
+  const itemDestination = (handling: Handling, originId: string): string => {
+    if (handling === 'company_storage') return office?.id ?? '';
+    if (handling === 'packed_at_store' || handling === 'leave_with_store_staff') return originId;
+    if (handling === 'install') return storeId!;
+    return '';
+  };
+  const toggleItem = (equipmentId: string) => {
+    if (itemDrafts.some((i) => i.equipmentId === equipmentId)) {
+      setItemDrafts((prev) => prev.filter((i) => i.equipmentId !== equipmentId));
+      // Unselecting an item added in this form also drops its registration.
+      setNewEquipment((prev) => prev.filter((n) => n.id !== equipmentId));
+    } else {
+      const originId = itemOrigin(equipmentId);
+      setItemDrafts((prev) => [...prev, {
+        rowId: newId(), equipmentId, handling: 'transport', originId,
+        destinationId: originId === storeId ? '' : storeId!, instructions: '',
+        ...firstAlloc(),
+      }]);
+    }
+  };
   const updateItem = (equipmentId: string, patch: Partial<ItemDraft>) =>
     setItemDrafts((prev) => prev.map((i) => {
       if (i.equipmentId !== equipmentId) return i;
       const next = { ...i, ...patch };
-      if (patch.handling) next.destinationId = fixedDestination(patch.handling, 'dismantle') ?? '';
+      if (patch.handling) next.destinationId = itemDestination(patch.handling, i.originId);
       return next;
     }));
+  const itemTargets = (originId: string) =>
+    locations.filter((l) => l.id !== originId && (l.type === 'titan_store' || l.type === 'other'));
 
   const catalogOf = (catalogId: string) => catalog.find((c) => c.id === catalogId);
   const describe = (e: { catalog_id: string; variant: string | null; label: string | null }) =>
@@ -119,18 +194,34 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
 
   // ---------------- Validation + save ----------------
   const problems: string[] = [];
+  if (serviceTypes.length === 0) problems.push('Choose at least one Service Category.');
   if (!storeId) problems.push('Choose the Titan Eye+ store.');
   if (scheduledDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) problems.push('Scheduled date must look like 2026-12-31.');
   if (unitDrafts.length === 0 && itemDrafts.length === 0) problems.push('Add a Chair Unit or select at least one item.');
-  for (const u of unitDrafts) {
+  if (T) problems.push(...stopProblems(stops));
+  const dropType = (id: string) => locations.find((l) => l.id === id)?.type ?? stops.find((st) => st.place?.locationId === id)?.place?.type;
+  const routeProblem = (d: UnitDraft | ItemDraft, travels: boolean, handling: Handling | null, installs: boolean): string | null => {
+    if (!T || !travels) return null;
+    const p = allocationProblem(stops, alloc(d), true);
+    if (p) return p;
+    if (handling === 'company_storage' && dropType(d.destinationId) !== 'company_office') return 'company storage must be dropped at a company place (e.g. Munirka Godown)';
+    if (handling === 'transport' && dropType(d.destinationId) === 'company_office') return 'choose "Company storage" to drop it at a company place';
+    if (installs && dropType(d.destinationId) === 'company_office') return 'it is installed, so it must be dropped at a store or site';
+    return null;
+  };
+  unitsOut.forEach((u) => {
     const ref = allUnits.find((x) => x.id === u.chairUnitId)?.ref;
-    if (!u.destinationId) problems.push(`Chair Unit ${ref}: choose the destination.`);
+    const rp = routeProblem(u, unitTravels(u), u.work === 'dismantle' ? u.handling : null, u.work !== 'dismantle');
+    if (rp) problems.push(`Chair Unit ${ref}: ${rp}.`);
+    else if (!u.destinationId) problems.push(`Chair Unit ${ref}: choose the destination.`);
     if (u.work === 'dismantle' && !u.handling) problems.push(`Chair Unit ${ref}: choose what happens after dismantling.`);
-  }
-  for (const i of itemDrafts) {
+  });
+  itemsOut.forEach((i) => {
     const e = equipmentHere.find((x) => x.id === i.equipmentId);
-    if (!i.destinationId) problems.push(`${e ? describe(e) : 'Item'}: choose the destination.`);
-  }
+    const rp = routeProblem(i, itemTravels(i), i.handling, i.handling === 'install');
+    if (rp) problems.push(`${e ? describe(e) : 'Item'}: ${rp}.`);
+    else if (!i.destinationId) problems.push(`${e ? describe(e) : 'Item'}: choose the destination.`);
+  });
   for (const n of newUnits) {
     if (!n.titanRefId.trim()) problems.push('New Chair Unit: enter the Titan Eye+ reference ID.');
     if (units.some((u) => u.titan_ref_id === n.titanRefId.trim())) problems.push(`Chair Unit ${n.titanRefId} already exists.`);
@@ -144,8 +235,8 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
     setError(null);
     try {
       await onSave({
-        id, storeId: storeId!, scheduledDate: scheduledDate || null, notes, technicianIds,
-        units: unitDrafts, items: itemDrafts,
+        id, storeId: storeId!, scheduledDate: scheduledDate || null, notes, serviceTypes, serviceEngineerId, technicianIds,
+        units: unitsOut, items: itemsOut, stops: T ? stops : [],
         newEquipment: newEquipment.filter((n) => selectedEquipmentIds.has(n.id)),
         newUnits: newUnits.filter((n) => unitDrafts.some((u) => u.chairUnitId === n.id)),
       });
@@ -159,16 +250,30 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   return (
     <View style={{ gap: space.md }}>
       <Card>
+        <Label>Service Category (one or more, carried out in this order)</Label>
+        <View style={styles.choiceRow}>
+          {serviceTypeOrder.map((t, i) => {
+            const on = serviceTypes.includes(t);
+            return (
+              <Button key={t} title={`${on ? '✓ ' : ''}${i + 1}. ${serviceTypeLabel[t]}`} variant={on ? 'primary' : 'secondary'}
+                onPress={() => setServiceTypes((prev) => serviceTypeOrder.filter((x) => (x === t ? !on : prev.includes(x))))} />
+            );
+          })}
+        </View>
         <Label>Store</Label>
         {existing ? <Body>{locName(storeId)}</Body> : (
           <Choice options={stores.map((s) => ({ value: s.id, label: `${s.name}${s.store_code ? ` (${s.store_code})` : ''}` }))}
             value={storeId} onChange={(v) => { setStoreId(v); setUnitDrafts([]); setItemDrafts([]); }} />
         )}
         <Field label="Scheduled date (YYYY-MM-DD)" value={scheduledDate} onChangeText={setScheduledDate} placeholder="2026-12-31" />
-        <Field label="Notes for the technicians" value={notes} onChangeText={setNotes} multiline />
-        <Label>Technicians</Label>
+        <Field label="Notes for the service engineers" value={notes} onChangeText={setNotes} multiline />
+        <Label>Assigned service engineer (responsible)</Label>
+        <Choice options={engineers.map((t) => ({ value: t.id, label: t.full_name }))} value={serviceEngineerId}
+          onChange={(v) => { setServiceEngineerId(v); setTechnicianIds((prev) => prev.filter((x) => x !== v)); }} />
+        {!serviceEngineerId ? <Body muted>Not assigned yet — the job cannot be started until it is.</Body> : null}
+        <Label>Other engineers helping (optional)</Label>
         <View style={styles.choiceRow}>
-          {technicians.map((t) => {
+          {engineers.filter((t) => t.id !== serviceEngineerId).map((t) => {
             const on = technicianIds.includes(t.id);
             return (
               <Button key={t.id} title={`${on ? '✓ ' : ''}${t.full_name}`} variant={on ? 'primary' : 'secondary'}
@@ -180,6 +285,14 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
 
       {storeId ? (
         <>
+          {T ? (
+            <>
+              <Text style={styles.title}>Transportation stops</Text>
+              <Body muted>Pickups and drops in the order the vehicle goes. Planning does not move custody; only a recorded handover does.</Body>
+              <StopsEditor stops={stops} onChange={changeStops} places={stopPlaces} allocatedKeys={allocatedKeys} newId={newId} />
+            </>
+          ) : null}
+
           {/* A. Chair Unit work */}
           <Text style={styles.title}>A. Chair Unit work</Text>
           {unitDrafts.map((u) => {
@@ -202,8 +315,14 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
                     <Choice options={handlingOptions} value={u.handling} onChange={(handling) => updateUnit(u.rowId, { handling })} />
                   </>
                 ) : null}
-                <Body>From: {locName(u.originId)}</Body>
-                {destOptions.length ? (
+                {T && unitTravels(u) ? (
+                  <>
+                    <AllocationPicker stops={stops} value={alloc(u)}
+                      onChange={(a) => updateUnit(u.rowId, { pickupStopId: a.pickupKey, dropStopId: a.dropKey })} />
+                    <Body>Route: {placeName(unitsOut.find((x) => x.rowId === u.rowId)!.originId)} → {placeName(unitsOut.find((x) => x.rowId === u.rowId)!.destinationId)}</Body>
+                  </>
+                ) : <Body>From: {locName(u.originId)}</Body>}
+                {T && unitTravels(u) ? null : destOptions.length ? (
                   <>
                     <Label>{u.work === 'both' ? 'Install at' : 'Transport to'}</Label>
                     <Choice options={destOptions.map((l) => ({ value: l.id, label: l.name }))} value={u.destinationId}
@@ -223,25 +342,66 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
           {/* B / C. Separate checklists */}
           {(['optical_item', 'lab_fitting'] as const).map((category) => {
             const here = equipmentHere.filter((e) => catalogOf(e.catalog_id)?.category === category);
+            // Every catalog type is listed (review R3). Types with nothing
+            // recorded at this store yet are registered here when selected.
+            const types = catalog
+              .filter((c) => c.category === category && !c.handled_separately)
+              .sort((a, b) => a.sort_order - b.sort_order);
             return (
               <View key={category} style={{ gap: space.md }}>
                 <Text style={styles.title}>{category === 'optical_item' ? 'B. Optical Items' : 'C. Lab Fittings'}</Text>
-                {here.length === 0 ? <Body muted>No {category === 'optical_item' ? 'Optical Items' : 'Lab Fittings'} recorded at this store yet. Register them below.</Body> : null}
-                {here.map((e) => {
+                {types.flatMap((t) => {
+                  const ofType = here.filter((e) => e.catalog_id === t.id);
+                  if (ofType.length) return ofType;
+                  return [{ id: `type:${t.id}`, catalog_id: t.id, variant: null, label: null, unregistered: true }];
+                }).map((e) => {
+                  if ('unregistered' in e) {
+                    const t = catalogOf(e.catalog_id)!;
+                    const variants = t.variant_options ?? [];
+                    const pick = (variant: string | null) => {
+                      const n: NewEquipment = { id: newId(), catalogId: t.id, variant, label: null };
+                      setNewEquipment((p) => [...p, n]);
+                      toggleItem(n.id);
+                    };
+                    return (
+                      <Card key={e.id}>
+                        <Row style={{ justifyContent: 'space-between' }}>
+                          <View style={{ flexShrink: 1 }}>
+                            <Text style={styles.navTitle}>{t.name}</Text>
+                            <Body muted>Not recorded at this store yet — selecting it records it here.</Body>
+                          </View>
+                          <Row>
+                            {variants.length
+                              ? variants.map((v) => (
+                                <Button key={v} title={`Select (${v === 'led' ? 'LED' : v === 'projector' ? 'Projector' : v})`} variant="secondary" onPress={() => pick(v)} />
+                              ))
+                              : <Button title="Select" variant="secondary" onPress={() => pick(null)} />}
+                          </Row>
+                        </Row>
+                      </Card>
+                    );
+                  }
                   const draft = itemDrafts.find((i) => i.equipmentId === e.id);
+                  const at = draft?.originId ?? itemOrigin(e.id);
                   return (
                     <Card key={e.id} style={draft ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>
                       <Row style={{ justifyContent: 'space-between' }}>
-                        <Text style={styles.navTitle}>{describe(e)}</Text>
+                        <View style={{ flexShrink: 1 }}>
+                          <Text style={styles.navTitle}>{describe(e)}</Text>
+                          {at !== storeId ? <Body muted>At: {locName(at)}</Body> : null}
+                        </View>
                         <Button title={draft ? '✓ Selected' : 'Select'} variant={draft ? 'primary' : 'secondary'} onPress={() => toggleItem(e.id)} />
                       </Row>
                       {draft ? (
                         <>
-                          <Choice options={handlingOptions} value={draft.handling} onChange={(handling) => updateItem(e.id, { handling })} />
-                          {draft.handling === 'transport' ? (
+                          <Choice options={itemHandlingOptions(category)} value={draft.handling} onChange={(handling) => updateItem(e.id, { handling })} />
+                          {T && itemTravels(draft) ? (
+                            <AllocationPicker stops={stops} value={alloc(draft)}
+                              onChange={(a) => updateItem(e.id, { pickupStopId: a.pickupKey, dropStopId: a.dropKey })} />
+                          ) : draft.handling === 'transport' ? (
                             <>
                               <Label>Transport to</Label>
-                              <Choice options={transportTargets.map((l) => ({ value: l.id, label: l.name }))} value={draft.destinationId}
+                              <Choice options={itemTargets(draft.originId).map((l) => ({ value: l.id, label: l.name }))} value={draft.destinationId}
                                 onChange={(destinationId) => updateItem(e.id, { destinationId })} />
                             </>
                           ) : <Body muted>Destination: {locName(draft.destinationId)}</Body>}
@@ -258,13 +418,15 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
               </View>
             );
           })}
+          <Button title={showElsewhere ? 'Show only items at this store' : 'Also show items at other locations (second pickup)'}
+            variant="secondary" onPress={() => setShowElsewhere((v) => !v)} />
           {phoropter && !junctionBox ? <Banner tone="warn">A Phoropter is selected without a Junction Box. A Phoropter always has one — select it too, or check on site.</Banner> : null}
         </>
       ) : null}
 
       {problems.length ? <Banner tone="warn">{problems.join('\n')}</Banner> : null}
       {error ? <Banner tone="error">Not saved: {error}</Banner> : null}
-      <Button title={existing ? 'Save changes' : 'Create assignment (draft)'} onPress={save} busy={saving} disabled={problems.length > 0} />
+      <Button title={existing ? 'Save changes' : 'Create Service Job (draft)'} onPress={save} busy={saving} disabled={problems.length > 0} />
     </View>
   );
 }

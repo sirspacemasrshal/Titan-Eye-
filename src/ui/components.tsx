@@ -87,10 +87,16 @@ export function Banner({ children, tone }: { children: ReactNode; tone: 'warn' |
 }
 
 /** Single-choice row of chips. */
-export function Choice<T extends string>({ options, value, onChange, disabled }: {
+/**
+ * A row of option chips. Pass `onClear` to make the selection removable:
+ * tapping the chip that is already selected then calls `onClear` instead
+ * of re-selecting it.
+ */
+export function Choice<T extends string>({ options, value, onChange, onClear, disabled }: {
   options: { value: T; label: string; color?: string }[];
   value: T | null | undefined;
   onChange: (v: T) => void;
+  onClear?: () => void;
   disabled?: boolean;
 }) {
   return (
@@ -104,7 +110,7 @@ export function Choice<T extends string>({ options, value, onChange, disabled }:
             accessibilityRole="radio"
             accessibilityState={{ selected, disabled }}
             disabled={disabled}
-            onPress={() => onChange(o.value)}
+            onPress={() => (selected && onClear ? onClear() : onChange(o.value))}
             style={[styles.chip, { borderColor: color }, selected && { backgroundColor: color }, disabled && { opacity: 0.5 }]}>
             <Text style={[styles.chipText, { color: selected ? colors.primaryText : color }]}>{o.label}</Text>
           </Pressable>

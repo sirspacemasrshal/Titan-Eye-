@@ -10,6 +10,7 @@ export const colors = {
   present: '#1E7B34',
   missing: '#B3261E',
   damaged: '#B26A00',
+  notAvailable: '#5B6B79',
   warnBg: '#FFF4E0',
   errorBg: '#FDECEA',
   okBg: '#E7F5EA',

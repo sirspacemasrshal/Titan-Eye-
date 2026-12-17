@@ -1,21 +1,44 @@
 import { colors } from './theme';
 
-export type Condition = 'present' | 'missing' | 'damaged';
-export type Handling = 'transport' | 'company_storage' | 'packed_at_store' | 'leave_with_store_staff';
+export type Condition = 'present' | 'damaged' | 'not_available' | 'missing';
+export type Handling = 'transport' | 'company_storage' | 'packed_at_store' | 'leave_with_store_staff' | 'install';
 export type Party = 'company' | 'titan_eye' | 'other';
 
+// The three checklist options (review R7). 'missing' is no longer offered;
+// it is kept only so older records still display.
 export const conditionOptions: { value: Condition; label: string; color: string }[] = [
-  { value: 'present', label: 'Present', color: colors.present },
-  { value: 'missing', label: 'Missing', color: colors.missing },
-  { value: 'damaged', label: 'Damaged', color: colors.damaged },
+  { value: 'present', label: 'Available', color: colors.present },
+  { value: 'not_available', label: 'Not Available', color: colors.notAvailable },
+  { value: 'damaged', label: 'Repaired/Damaged', color: colors.damaged },
 ];
+
+export const conditionLabel: Record<string, string> = {
+  ...Object.fromEntries(conditionOptions.map((o) => [o.value, o.label])),
+  missing: 'Missing',
+};
 
 export const handlingLabel: Record<string, string> = {
   transport: 'Transport to another location',
   company_storage: 'Store at company office',
   packed_at_store: 'Packed at store',
   leave_with_store_staff: 'Leave with store staff',
+  install: 'Install at this store',
 };
+
+export type ServiceCategory =
+  | 'installation' | 'dismantle' | 'installation_and_dismantle'
+  | 'dismantle_and_transport' | 'dismantle_transport_installation' | 'transport_and_installation';
+
+export const serviceCategoryOptions: { value: ServiceCategory; label: string }[] = [
+  { value: 'installation', label: 'Installation' },
+  { value: 'dismantle', label: 'Dismantle' },
+  { value: 'installation_and_dismantle', label: 'Installation & Dismantle' },
+  { value: 'dismantle_and_transport', label: 'Dismantle & Transport' },
+  { value: 'dismantle_transport_installation', label: 'Dismantle, Transport & Installation' },
+  { value: 'transport_and_installation', label: 'Transport & Installation' },
+];
+
+export const serviceCategoryLabel: Record<string, string> = Object.fromEntries(serviceCategoryOptions.map((o) => [o.value, o.label]));
 
 export const workLabel: Record<string, string> = {
   install: 'Installation',
@@ -37,10 +60,51 @@ export const partyLabel: Record<string, string> = {
 };
 
 export const phaseLabel: Record<string, string> = {
-  after_dismantling: 'After dismantling',
-  before_installation: 'Before installation',
+  after_dismantling: 'Dismantle',
+  before_installation: 'Installation',
 };
 
 export function conditionColor(c: string | null | undefined) {
-  return c === 'missing' ? colors.missing : c === 'damaged' ? colors.damaged : c === 'present' ? colors.present : colors.muted;
+  return c === 'missing' ? colors.missing : conditionOptions.find((o) => o.value === c)?.color ?? colors.muted;
 }
+
+export const documentStatusLabel: Record<string, string> = {
+  generated: 'Generated — not yet shared',
+  shared: 'Shared — awaiting signed copy',
+  signed_copy_uploaded: 'Signed copy added',
+  verified: 'Verified by office',
+};
+
+export const documentKindLabel: Record<string, string> = {
+  pickup: 'Pickup slip',
+  drop: 'Drop slip',
+  service: 'Service slip',
+};
+
+// Service Job categories (2026-12-16). Always shown and carried out in this order.
+export type ServiceType = 'dismantling' | 'transportation' | 'installation';
+export const serviceTypeOrder: ServiceType[] = ['dismantling', 'transportation', 'installation'];
+export const serviceTypeLabel: Record<string, string> = {
+  dismantling: 'Dismantling',
+  transportation: 'Transportation',
+  installation: 'Installation',
+};
+
+/** service_types arrives as JSON ("[...]") from sync or as a Postgres literal ("{...}") from local writes. */
+export function parseServiceTypes(v: string | string[] | null | undefined): ServiceType[] {
+  if (!v) return [];
+  let list: string[];
+  if (Array.isArray(v)) list = v;
+  else {
+    try { list = JSON.parse(v); } catch { list = v.replace(/[{}"]/g, '').split(',').filter(Boolean); }
+  }
+  return serviceTypeOrder.filter((t) => list.includes(t));
+}
+
+/** Postgres array literal for writing service_types from the phone. */
+export const serviceTypesLiteral = (types: ServiceType[]) => `{${serviceTypeOrder.filter((t) => types.includes(t)).join(',')}}`;
+
+export const serviceTypesText = (types: ServiceType[]) => types.map((t) => serviceTypeLabel[t]).join(' → ');
+
+/** Short form of a profile id shown as the engineer's ID (profiles have no staff code). */
+export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase();
