@@ -18,7 +18,7 @@ export async function searchStores(text: string, token: string) {
 export function registration(id: string, place: PlaceDetail) {
   const component = (...types: string[]) => {
     for (const type of types) {
-      const value = place.addressComponents?.find(c => c.types.includes(type))?.longText;
+      const value = place.addressComponents?.find(c => c.types?.includes(type))?.longText;
       if (value?.trim()) return cleanName(value);
     }
   };

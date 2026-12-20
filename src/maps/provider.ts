@@ -12,7 +12,8 @@ import { isAndroid } from './platform';
 
 export type LatLng = { latitude: number; longitude: number };
 export type PlaceSuggestion = { placeId: string; title: string; subtitle: string };
-type Component = { longText: string; types: string[] };
+// Google may leave out either field on a component.
+type Component = { longText?: string; types?: string[] };
 export type PlaceDetail = { addressComponents?: Component[]; placeId: string; name: string; address: string } & LatLng;
 export type RouteLeg = { distanceM: number; durationS: number };
 export type RouteResult = { distanceM: number; durationS: number; legs: RouteLeg[]; path: LatLng[] };
@@ -114,7 +115,7 @@ export async function searchStoreText(textQuery: string): Promise<PlaceSuggestio
     body: JSON.stringify({ textQuery, languageCode: 'en', regionCode: 'IN', pageSize: 5 }),
   });
   return (data.places ?? [])
-    .filter(p => p.id && p.addressComponents?.some(c => c.types.includes('country') && c.longText === 'India'))
+    .filter(p => p.id && p.addressComponents?.some(c => c.types?.includes('country') && c.longText === 'India'))
     .map(p => ({ placeId: p.id, title: p.displayName?.text ?? '', subtitle: p.formattedAddress ?? '' }));
 }
 
