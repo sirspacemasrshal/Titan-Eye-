@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { supabase } from '@/lib/supabase';
+import { registerAssignedStore } from '@/db/stores';
+import { useAuth } from '@/lib/auth';
 import { areaQuery, registration, searchStores } from '@/maps/assignedStore';
 import { Icon } from '@/maps/PlaceSearch';
 import { newSessionToken, placeDetails, type PlaceSuggestion } from '@/maps/provider';
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export function StorePicker({ stores, value, onChange }: Props) {
+  const { userId } = useAuth();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState<PlaceSuggestion[]>([]);
@@ -71,11 +73,11 @@ export function StorePicker({ stores, value, onChange }: Props) {
         setMessage('Could not verify this branch’s area, district and PIN. Select another result.');
         return;
       }
-      const { data, error } = await supabase.rpc('register_assigned_store', args).single();
-      if (error) throw error;
-      confirm(data.id, data);
+      if (!userId) throw new Error('Not signed in');
+      const store = await registerAssignedStore(args, userId);
+      confirm(store.id, store);
     } catch {
-      setMessage('Could not save this store. Check your connection and try again.');
+      setMessage('Could not save this store. Try again.');
     } finally {
       setBusy(false);
     }

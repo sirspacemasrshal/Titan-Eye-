@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { Glyph, kit, navy, ServiceHero, StatusBadge } from '@/ui/FieldKit';
 import { Body, Card, Screen, styles } from '@/ui/components';
 import { parseServiceTypes, serviceTypesText } from '@/ui/labels';
-import { SyncBanner } from '@/ui/SyncBanner';
+import { WorkBanner } from '@/ui/WorkBanner';
 import { colors } from '@/ui/theme';
 
 function MyJobs() {
@@ -20,16 +20,16 @@ function MyJobs() {
   const confirmSignOut = () =>
     Alert.alert(
       'Sign out?',
-      'Work not yet uploaded will be lost from this phone. Only sign out when everything is uploaded.',
+      'Your jobs stay saved on this device. You will need your ID and password to sign in again.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+        { text: 'Sign out', onPress: () => void signOut() },
       ],
     );
 
   return (
     <Screen>
-      <SyncBanner />
+      <WorkBanner />
       <ServiceHero>
         <Pressable
           accessibilityRole="button"
@@ -55,8 +55,8 @@ function MyJobs() {
       {!isLoading && jobs.length === 0 ? (
         <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
           <Glyph name="document" size={30} />
-          <Text style={styles.navTitle}>No jobs assigned yet</Text>
-          <Body muted>New assignments appear here after syncing.</Body>
+          <Text style={styles.navTitle}>No jobs yet</Text>
+          <Body muted>Create a new service job, or import jobs sent to you.</Body>
         </Card>
       ) : null}
       {jobs.map((job) => (

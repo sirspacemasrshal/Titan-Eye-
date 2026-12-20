@@ -1,0 +1,29 @@
+{
+  "technician": {
+    "loginId": "tech",
+    "fullName": "Demo Technician",
+    "password": {
+      "salt": "abaa7699dac2755108fdf5b3e7df6f0f",
+      "hash": "dceb9e248703a408f4108febd38b596f9c6c2a84611910a05d760373959eec5c",
+      "iterations": 40000
+    }
+  },
+  "admin_tech": {
+    "loginId": "admintech",
+    "fullName": "Demo Admin Technician",
+    "password": {
+      "salt": "46ec1ebd6081c49a339879e5749bc27b",
+      "hash": "070d705cce0867239027f0dc86c9b82f814336d7d36244d7064af828e3d9463b",
+      "iterations": 40000
+    }
+  },
+  "admin": {
+    "loginId": "admin",
+    "fullName": "Demo Admin",
+    "password": {
+      "salt": "13c302cfda7d12266c366294885cde45",
+      "hash": "6107c81386c72197569ca1a00a17e48ee17c18d55a7063a3ac86fb3a2edc96c6",
+      "iterations": 40000
+    }
+  }
+}

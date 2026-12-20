@@ -74,7 +74,8 @@
     "test:admin": "tsx --env-file=.env scripts/smoke-admin.ts",
     "test:slips": "tsx scripts/test-slips.ts",
     "test:workflow": "tsx scripts/test-workflow.ts",
-    "test:maps": "tsx scripts/test-maps.ts"
+    "test:maps": "tsx scripts/test-maps.ts",
+    "profile:set": "tsx scripts/set-profile.ts"
   },
   "private": true
 }

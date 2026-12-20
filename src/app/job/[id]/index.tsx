@@ -8,7 +8,7 @@ import { useDeliveries, useHandovers, useJob, useJobChairUnits, useJobItems } fr
 import { Banner, Body, Button, Card, Label, NavRow, Screen, Title } from '@/ui/components';
 import { parseServiceTypes, serviceCategoryLabel, shortId, serviceTypeLabel, serviceTypesText, workLabel } from '@/ui/labels';
 import { Glyph, kit, StatusBadge } from '@/ui/FieldKit';
-import { SyncBanner } from '@/ui/SyncBanner';
+import { WorkBanner } from '@/ui/WorkBanner';
 import { colors } from '@/ui/theme';
 
 export default function JobOverview() {
@@ -84,7 +84,7 @@ export default function JobOverview() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Job details' }} />
-      <SyncBanner />
+      <WorkBanner />
 
       <Card>
         <StatusBadge status={job.status} />

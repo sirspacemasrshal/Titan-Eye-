@@ -1,11 +1,10 @@
-// Previous assignment records, read-only, for service engineers (both roles
-// may view every record). Online: read straight from Supabase.
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+// Previous service jobs on this device, read-only (both engineer roles may view
+// every record here, including ones imported from other devices).
+import { useQuery } from '@powersync/react';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 
-import { type AssignmentListRow, listAssignments } from '@/admin/api';
-import { Banner, Body, Choice, NavRow, Screen } from '@/ui/components';
+import { Body, Choice, NavRow, Screen } from '@/ui/components';
 import { StatusBadge } from '@/ui/FieldKit';
 
 const filters = [
@@ -15,34 +14,33 @@ const filters = [
 ] as const;
 type Filter = (typeof filters)[number]['value'];
 
+type Row = { id: string; status: string; scheduled_date: string | null; store_name: string | null; engineer: string | null };
+
 export default function History() {
   const router = useRouter();
-  const [rows, setRows] = useState<AssignmentListRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('completed');
-
-  useFocusEffect(
-    useCallback(() => {
-      setError(null);
-      listAssignments().then(setRows).catch((e: Error) => setError(`Needs a signal: ${e.message}`));
-    }, []),
+  const { data: rows, isLoading } = useQuery<Row>(
+    `SELECT a.id, a.status, a.scheduled_date, l.name AS store_name, p.full_name AS engineer
+       FROM assignments a
+       LEFT JOIN locations l ON l.id = a.store_location_id
+       LEFT JOIN profiles p ON p.id = a.service_engineer_id
+      WHERE a.deleted_at IS NULL
+      ORDER BY a.scheduled_date IS NOT NULL, a.scheduled_date DESC, a.created_at DESC`,
   );
 
-  const shown = (rows ?? []).filter((r) =>
+  const shown = rows.filter((r) =>
     filter === 'all' ? true : filter === 'completed' ? r.status === 'completed' : r.status === 'draft' || r.status === 'in_progress');
 
   return (
     <Screen>
-      <Body muted>View service jobs across all engineers. Records here are read-only.</Body>
+      <Body muted>Service jobs saved on this device, across all engineers. Records here are read-only.</Body>
       <Choice options={[...filters]} value={filter} onChange={setFilter} />
-      {error ? <Banner tone="warn">{error}</Banner> : null}
-      {!rows && !error ? <ActivityIndicator /> : null}
-      {rows && shown.length === 0 ? <Body muted>No Service Jobs here.</Body> : null}
+      {!isLoading && shown.length === 0 ? <Body muted>No Service Jobs here.</Body> : null}
       {shown.map((r) => (
         <NavRow
           key={r.id}
-          title={r.store?.name ?? 'Store'}
-          subtitle={[r.scheduled_date, r.engineer?.full_name].filter(Boolean).join(' · ')}
+          title={r.store_name ?? 'Store'}
+          subtitle={[r.scheduled_date, r.engineer].filter(Boolean).join(' · ')}
           right={<StatusBadge status={r.status} />}
           onPress={() => router.push({ pathname: '/history/[id]', params: { id: r.id } })}
         />

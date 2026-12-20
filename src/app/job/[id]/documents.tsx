@@ -1,6 +1,6 @@
 // Receiving slips for one job: generate (PDF), preview, share, confirm
-// sharing, and add the signed/stamped copy. Works offline: PDFs and photos go
-// through the pending-files queue; rows sync through PowerSync.
+// sharing, and add the signed/stamped copy. Works offline: PDFs and photos are
+// kept on this device and travel to other devices inside job export files.
 // Sharing a slip does not prove delivery: delivery comes from handovers.
 import { useQuery } from '@powersync/react';
 import * as DocumentPicker from 'expo-document-picker';
@@ -17,7 +17,7 @@ import { newSessionToken, placeDetails } from '@/maps/provider';
 import { db } from '@/db/powersync';
 import { useJob } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
-import { compressPhoto, downloadToLocal, localUri, processUploads, saveFile, saveImage } from '@/lib/files';
+import { compressPhoto, localUri, saveFile, saveImage } from '@/lib/files';
 import { newId, nowIso } from '@/lib/ids';
 import {
   assignSlipNumbers, buildSlips, hasStoreLabel, renderSlipHtml, slipFontSize,
@@ -42,7 +42,6 @@ type ItemQ = {
 type DeliveryQ = { line_type: string; chair_unit_id: string | null; equipment_id: string | null; from_location_id: string; to_location_id: string; handed_over_at: string; handover_id: string };
 type DocQ = { id: string; kind: string; location_id: string; pdf_path: string; status: string; generated_at: string; shared_at: string | null; notes: string | null };
 type CopyQ = { id: string; document_id: string; storage_path: string; content_type: string; page_no: number };
-type PendingQ = { path: string; attempts: number; last_error: string | null };
 
 const variantLabel = (v: string | null) => (v ? ` (${v === 'led' ? 'LED' : v === 'projector' ? 'Projector' : v})` : '');
 
@@ -76,7 +75,6 @@ export default function Documents() {
     `SELECT sc.id, sc.document_id, sc.storage_path, sc.content_type, sc.page_no FROM signed_copies sc
      JOIN service_documents d ON d.id = sc.document_id
      WHERE d.assignment_id = ? AND sc.deleted_at IS NULL ORDER BY sc.page_no`, [id]);
-  const { data: pending } = useQuery<PendingQ>('SELECT path, attempts, last_error FROM pending_files');
   const { data: stopRows } = useQuery<{ location_id: string; seq: number }>(
     'SELECT location_id, seq FROM assignment_stops WHERE assignment_id = ? AND deleted_at IS NULL ORDER BY seq', [id]);
 
@@ -153,22 +151,21 @@ export default function Documents() {
         <SlipCard
           key={slip.key} slip={slip} assignmentId={id} canDocument={canDocument}
           docs={docs.filter((d) => `${d.kind}:${d.location_id}` === slip.key)}
-          copies={copies} pending={pending} beforeGenerate={prepareSlip} engineer={jobExtra[0].engineer_name}
+          copies={copies} beforeGenerate={prepareSlip} engineer={jobExtra[0].engineer_name}
         />
       ))}
     </Screen>
   );
 }
 
-function uploadState(path: string, pending: PendingQ[]): { text: string; tone: 'ok' | 'warn' | 'error' } {
-  const p = pending.find((x) => x.path === path);
-  if (!p) return { text: 'Uploaded', tone: 'ok' };
-  if (p.last_error) return { text: `Upload failed (${p.attempts}×): ${p.last_error} — retrying automatically`, tone: 'error' };
-  return { text: 'Waiting to upload', tone: 'warn' };
+function fileState(path: string): { text: string; tone: 'ok' | 'warn' } {
+  return localUri(path)
+    ? { text: 'Saved on this device', tone: 'ok' }
+    : { text: 'File not on this device (import it from the device that made it)', tone: 'warn' };
 }
 
-function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, beforeGenerate, engineer }: {
-  slip: Slip; assignmentId: string; canDocument: boolean; docs: DocQ[]; copies: CopyQ[]; pending: PendingQ[];
+function SlipCard({ slip, assignmentId, canDocument, docs, copies, beforeGenerate, engineer }: {
+  slip: Slip; assignmentId: string; canDocument: boolean; docs: DocQ[]; copies: CopyQ[];
   beforeGenerate: (slip: Slip) => Promise<Slip>; engineer: string | null;
 }) {
   const { userId } = useAuth();
@@ -224,7 +221,7 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, befo
       {slip.warnings.map((w) => <Banner key={w} tone="warn">{w}</Banner>)}
       {!empty ? <Body muted>S. No. {slip.slipNos.join(', ')}</Body> : null}
       {latest ? (
-        <DocumentView doc={latest} copies={copies.filter((c) => c.document_id === latest.id)} pending={pending}
+        <DocumentView doc={latest} copies={copies.filter((c) => c.document_id === latest.id)}
           assignmentId={assignmentId} canDocument={canDocument} />
       ) : null}
       {canDocument && !empty ? (
@@ -239,7 +236,7 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, befo
         <>
           <Button title={showOlder ? 'Hide older versions' : `Older versions (${older.length})`} variant="secondary" onPress={() => setShowOlder((v) => !v)} />
           {showOlder ? older.map((d) => (
-            <DocumentView key={d.id} doc={d} copies={copies.filter((c) => c.document_id === d.id)} pending={pending}
+            <DocumentView key={d.id} doc={d} copies={copies.filter((c) => c.document_id === d.id)}
               assignmentId={assignmentId} canDocument={canDocument} />
           )) : null}
         </>
@@ -248,29 +245,26 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, befo
   );
 }
 
-async function openLocal(path: string): Promise<string | null> {
-  try {
-    return localUri(path) ?? (await downloadToLocal('documents', path));
-  } catch (e) {
-    Alert.alert('File not on this phone', `It downloads when there is a signal. (${e instanceof Error ? e.message : String(e)})`);
-    return null;
-  }
+function openLocal(path: string): string | null {
+  const uri = localUri(path);
+  if (!uri) Alert.alert('File not on this device', 'Import the job from the device that made this file.');
+  return uri;
 }
 
-function DocumentView({ doc, copies, pending, assignmentId, canDocument }: {
-  doc: DocQ; copies: CopyQ[]; pending: PendingQ[]; assignmentId: string; canDocument: boolean;
+function DocumentView({ doc, copies, assignmentId, canDocument }: {
+  doc: DocQ; copies: CopyQ[]; assignmentId: string; canDocument: boolean;
 }) {
   const { userId } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
-  const original = uploadState(doc.pdf_path, pending);
+  const original = fileState(doc.pdf_path);
   const status = copies.length && (doc.status === 'generated' || doc.status === 'shared') ? 'signed_copy_uploaded' : doc.status;
 
   const preview = async () => {
-    const uri = await openLocal(doc.pdf_path);
+    const uri = openLocal(doc.pdf_path);
     if (uri) await Print.printAsync({ uri });
   };
   const share = async () => {
-    const uri = await openLocal(doc.pdf_path);
+    const uri = openLocal(doc.pdf_path);
     if (!uri) return;
     if (!(await Sharing.isAvailableAsync())) {
       Alert.alert('Sharing is not available on this phone');
@@ -319,8 +313,6 @@ function DocumentView({ doc, copies, pending, assignmentId, canDocument }: {
     }
   };
 
-  const failed = original.tone === 'error' || copies.some((c) => uploadState(c.storage_path, pending).tone === 'error');
-
   return (
     <View style={{ gap: space.sm, borderTopWidth: 1, borderColor: colors.border, paddingTop: space.sm }}>
       <Text style={styles.navTitle}>Generated {new Date(doc.generated_at).toLocaleString()}</Text>
@@ -336,7 +328,7 @@ function DocumentView({ doc, copies, pending, assignmentId, canDocument }: {
       <Label>Signed / stamped copy {copies.length ? `(${copies.length} page${copies.length > 1 ? 's' : ''})` : ''}</Label>
       {copies.length ? (
         <ScrollView horizontal contentContainerStyle={{ gap: space.sm }}>
-          {copies.map((c) => <CopyThumb key={c.id} copy={c} pending={pending} />)}
+          {copies.map((c) => <CopyThumb key={c.id} copy={c} />)}
         </ScrollView>
       ) : <Body muted>Not added yet. Ask the recipient to sign/stamp the slip, then add a photo or scan.</Body>}
       {canDocument ? (
@@ -346,16 +338,15 @@ function DocumentView({ doc, copies, pending, assignmentId, canDocument }: {
           <Button title="📄 PDF" variant="secondary" busy={busy === 'pdf'} onPress={() => void addCopies('pdf')} />
         </Row>
       ) : null}
-      {failed ? <Button title="Retry uploads now" variant="secondary" onPress={() => void processUploads()} /> : null}
     </View>
   );
 }
 
-function CopyThumb({ copy, pending }: { copy: CopyQ; pending: PendingQ[] }) {
-  const state = uploadState(copy.storage_path, pending);
+function CopyThumb({ copy }: { copy: CopyQ }) {
+  const state = fileState(copy.storage_path);
   const uri = localUri(copy.storage_path);
   const open = async () => {
-    const local = await openLocal(copy.storage_path);
+    const local = openLocal(copy.storage_path);
     if (local && copy.content_type === 'application/pdf') await Print.printAsync({ uri: local });
   };
   return (
@@ -365,8 +356,8 @@ function CopyThumb({ copy, pending }: { copy: CopyQ; pending: PendingQ[] }) {
       ) : (
         <Button title={copy.content_type === 'application/pdf' ? `PDF p.${copy.page_no}` : `Page ${copy.page_no}`} variant="secondary" onPress={() => void open()} />
       )}
-      <Text style={{ fontSize: 11, color: state.tone === 'ok' ? colors.present : state.tone === 'error' ? colors.missing : colors.muted }}>
-        {state.tone === 'ok' ? 'Uploaded' : state.tone === 'error' ? 'Upload failed' : 'Waiting'}
+      <Text style={{ fontSize: 11, color: state.tone === 'ok' ? colors.present : colors.missing }}>
+        {state.tone === 'ok' ? 'On this device' : 'Not on this device'}
       </Text>
     </View>
   );

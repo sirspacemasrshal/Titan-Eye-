@@ -46,3 +46,6 @@ example
 supabase/.branches
 supabase/.temp
 .env
+
+# Real logins (password hashes) for the builds: keep a private backup
+profiles.local.json

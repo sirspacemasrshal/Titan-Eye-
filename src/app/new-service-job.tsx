@@ -13,13 +13,12 @@
 // changes custody — only a recorded handover does.
 import { useQuery } from '@powersync/react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { db } from '@/db/powersync';
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
-import { supabase } from '@/lib/supabase';
 import { Glyph, kit, ServicePicker } from '@/ui/FieldKit';
 import { StorePicker } from '@/ui/StorePicker';
 import { visiblePlace } from '@/maps/locationIdentity';
@@ -28,10 +27,11 @@ import {
   type Allocation, allocationProblem, canPickUp, defaultAllocation, endpoints, draftsFromRows, newStop, NONE, pruneAllocation,
   type StopDraft, stopProblems, type StopRow,
 } from '@/maps/stops';
+import { me as thisProfile } from '@/lib/profiles';
 import { StopsEditor } from '@/maps/StopsEditor';
 import { Banner, Body, Button, Card, Choice, Field, Label, Row, Screen, styles, Title } from '@/ui/components';
 import {
-  conditionLabel, type Handling, parseServiceTypes, type ServiceType, toggleService, serviceTypesLiteral, shortId,
+  conditionLabel, type Handling, parseServiceTypes, type ServiceType, toggleService, serviceTypesLiteral,
 } from '@/ui/labels';
 import { colors, space } from '@/ui/theme';
 
@@ -522,7 +522,7 @@ export default function NewServiceJob() {
         <Card style={kit.inline}>
           <View style={kit.iconBox}><Glyph name="engineer" size={23} /></View>
           <View style={{ flex: 1, gap: 3 }}>
-            <Body muted>Service engineer · {shortId(userId)}</Body>
+            <Body muted>Service engineer · ID {thisProfile?.loginId ?? '—'}</Body>
             <Text style={styles.navTitle}>{me[0]?.full_name ?? '—'}</Text>
           </View>
         </Card>
@@ -684,7 +684,7 @@ export default function NewServiceJob() {
       ) : (
         <>
           <Body muted>
-            Save a draft to finish later, or complete the plan to start work. Changes sync when online.
+            Save a draft to finish later, or complete the plan to start work. Everything is saved on this device.
           </Body>
           <Button title={status === 'draft' ? 'Save draft' : 'Save as draft'} variant="secondary" onPress={() => save(false)} busy={saving} disabled={draftProblems.length > 0} />
           <Button title="Save & start" onPress={() => save(true)} busy={saving} disabled={startProblems.length > 0} />
@@ -723,30 +723,14 @@ function workText(work: Work) {
 
 type CheckSummary = { checked_at: string; condition: string; name: string };
 
-/** The unit's most recent component records: this phone's copy, else from the server when online. */
+/** The unit's most recent component records on this device (own work and imported jobs). */
 function LastComponentRecord({ chairUnitId }: { chairUnitId: string }) {
-  const { data: local } = useQuery<CheckSummary>(
+  const { data: rows } = useQuery<CheckSummary>(
     `SELECT cc.checked_at, cc.condition, c.name FROM component_checks cc
      JOIN assignment_chair_units acu ON acu.id = cc.assignment_chair_unit_id
      JOIN component_catalog c ON c.id = cc.component_id
      WHERE acu.chair_unit_id = ? AND cc.deleted_at IS NULL AND acu.deleted_at IS NULL
      ORDER BY cc.checked_at DESC`, [chairUnitId]);
-  const [remote, setRemote] = useState<CheckSummary[] | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    supabase.from('component_checks')
-      .select('checked_at, condition, component:component_catalog(name), acu:assignment_chair_units!inner(chair_unit_id, deleted_at)')
-      .eq('acu.chair_unit_id', chairUnitId).is('acu.deleted_at', null).is('deleted_at', null)
-      .order('checked_at', { ascending: false }).limit(60)
-      .then(({ data }) => {
-        if (!active || !data) return;
-        setRemote(data.map((r) => ({ checked_at: r.checked_at, condition: r.condition, name: (r.component as { name: string } | null)?.name ?? '?' })));
-      }, () => {});
-    return () => { active = false; };
-  }, [chairUnitId]);
-
-  const rows = remote && remote.length ? remote : local;
   if (!rows.length) return <Body muted>No component records yet.</Body>;
   // Latest record of each component.
   const latest = new Map<string, CheckSummary>();

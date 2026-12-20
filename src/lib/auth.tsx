@@ -1,55 +1,75 @@
-import type { Session } from '@supabase/supabase-js';
+// Offline sign-in. Each build belongs to one profile (see profiles.ts) and
+// checks the password against the salted hash built into the app. The
+// signed-in state is remembered on the device, so the app opens straight to
+// the jobs after the first sign-in, also without a signal.
+//
+// Signing out never deletes data: jobs live only on this device until they
+// are exported.
+import 'expo-sqlite/localStorage/install';
+
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
-import { connectSync, disconnectAndClear } from '@/db/powersync';
-import { startUploadLoop, stopUploadLoop } from './files';
-import { supabase } from './supabase';
+import { prepareDatabase } from '@/db/powersync';
+import { verifyPassword } from './password';
+import { appProfile, credential, me, type Person } from './profiles';
+
+const STORAGE_KEY = 'titan-eye.signed-in';
+
+type Session = { profile: Person };
 
 type AuthState = {
   session: Session | null;
   userId: string | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<string | null>;
+  signIn: (loginId: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
+
+function savedSession(): Session | null {
+  try {
+    return me && globalThis.localStorage?.getItem(STORAGE_KEY) === me.id ? { profile: me } : null;
+  } catch {
+    return null;
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Restores the saved session, so a technician stays signed in offline.
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
+    let active = true;
+    prepareDatabase()
+      .catch((e) => console.error('Could not open the local database', e))
+      .finally(() => {
+        if (!active) return;
+        setSession(savedSession());
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
-
-  const userId = session?.user.id ?? null;
-
-  useEffect(() => {
-    if (!userId) return;
-    void connectSync();
-    startUploadLoop();
-    return () => stopUploadLoop();
-  }, [userId]);
 
   const value: AuthState = {
     session,
-    userId,
+    userId: session?.profile.id ?? null,
     loading,
-    async signIn(email, password) {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      return error ? error.message : null;
+    async signIn(loginId, password) {
+      if (!me) return `This app has no ${appProfile} profile configured.`;
+      if (!credential) return 'No password is set for this app yet. Ask the admin to set one and rebuild.';
+      const idOk = loginId.trim().toLowerCase() === me.loginId.trim().toLowerCase();
+      const passwordOk = await verifyPassword(password, credential);
+      if (!idOk || !passwordOk) return 'Incorrect ID or password.';
+      globalThis.localStorage?.setItem(STORAGE_KEY, me.id);
+      setSession({ profile: me });
+      return null;
     },
     async signOut() {
-      stopUploadLoop();
-      await disconnectAndClear();
-      await supabase.auth.signOut();
+      globalThis.localStorage?.removeItem(STORAGE_KEY);
+      setSession(null);
     },
   };
 

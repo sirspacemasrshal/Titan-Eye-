@@ -1,6 +1,6 @@
 // Supporting documents of a handover (delivery note, damage photos, signed
-// papers): camera, gallery (several) or PDF. Saved locally first and uploaded
-// by the pending-files queue to the private documents bucket, so it works offline.
+// papers): camera, gallery (several) or PDF. Kept on this device (works offline)
+// and carried to other devices inside job export files.
 import { useQuery } from '@powersync/react';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,7 +10,7 @@ import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { db } from '@/db/powersync';
 import { useAuth } from '@/lib/auth';
-import { compressPhoto, downloadToLocal, localUri, processUploads, saveFile, saveImage } from '@/lib/files';
+import { compressPhoto, localUri, saveFile, saveImage } from '@/lib/files';
 import { newId, nowIso } from '@/lib/ids';
 import { Body, Button, Label, Row } from '@/ui/components';
 import { takePhoto } from '@/ui/PhotoStrip';
@@ -23,7 +23,6 @@ export function HandoverDocuments({ assignmentId, handoverId, editable }: { assi
   const { data: docs } = useQuery<DocRow>(
     `SELECT id, storage_path, content_type, file_name, uploaded_at FROM handover_documents
      WHERE handover_id = ? AND deleted_at IS NULL ORDER BY uploaded_at`, [handoverId]);
-  const { data: pending } = useQuery<{ path: string; last_error: string | null }>('SELECT path, last_error FROM pending_files');
   const [busy, setBusy] = useState<string | null>(null);
 
   const add = async (source: 'camera' | 'gallery' | 'pdf') => {
@@ -58,14 +57,12 @@ export function HandoverDocuments({ assignmentId, handoverId, editable }: { assi
     }
   };
 
-  const failed = docs.some((d) => pending.find((p) => p.path === d.storage_path)?.last_error);
-
   return (
     <View style={{ gap: space.sm }}>
       <Label>Documents {docs.length ? `(${docs.length})` : ''}</Label>
       {docs.length ? (
         <ScrollView horizontal contentContainerStyle={{ gap: space.sm }}>
-          {docs.map((d) => <DocThumb key={d.id} doc={d} pending={pending} />)}
+          {docs.map((d) => <DocThumb key={d.id} doc={d} />)}
         </ScrollView>
       ) : <Body muted>No documents yet (delivery note, photos, signed papers).</Body>}
       {editable ? (
@@ -75,21 +72,19 @@ export function HandoverDocuments({ assignmentId, handoverId, editable }: { assi
           <Button title="📄 PDF" variant="secondary" busy={busy === 'pdf'} onPress={() => void add('pdf')} />
         </Row>
       ) : null}
-      {failed ? <Button title="Retry uploads now" variant="secondary" onPress={() => void processUploads()} /> : null}
     </View>
   );
 }
 
-function DocThumb({ doc, pending }: { doc: DocRow; pending: { path: string; last_error: string | null }[] }) {
-  const p = pending.find((x) => x.path === doc.storage_path);
-  const state = !p ? 'Uploaded' : p.last_error ? 'Upload failed' : 'Waiting';
+function DocThumb({ doc }: { doc: DocRow }) {
   const uri = localUri(doc.storage_path);
+  const state = uri ? 'On this device' : 'Not on this device';
   const open = async () => {
     try {
-      const local = uri ?? await downloadToLocal('documents', doc.storage_path);
-      if (doc.content_type === 'application/pdf') await Print.printAsync({ uri: local });
+      if (!uri) throw new Error('missing');
+      if (doc.content_type === 'application/pdf') await Print.printAsync({ uri });
     } catch {
-      Alert.alert('Cannot open', 'This document is on the server; open it when online.');
+      Alert.alert('Cannot open', 'This document is not on this device. Import the job from the device that added it.');
     }
   };
   return (
@@ -100,7 +95,7 @@ function DocThumb({ doc, pending }: { doc: DocRow; pending: { path: string; last
             <Text>{doc.content_type === 'application/pdf' ? '📄 PDF' : '🖼 Photo'}</Text>
           </View>}
       <Text numberOfLines={1} style={{ fontSize: 11, color: colors.muted }}>{doc.file_name ?? new Date(doc.uploaded_at).toLocaleDateString()}</Text>
-      <Text style={{ fontSize: 11, color: state === 'Uploaded' ? colors.present : state === 'Upload failed' ? colors.missing : colors.muted }}>{state}</Text>
+      <Text style={{ fontSize: 11, color: uri ? colors.present : colors.missing }}>{state}</Text>
     </Pressable>
   );
 }
