@@ -14,6 +14,14 @@ type ProfileKey = 'technician' | 'admin_tech' | 'admin';
 const KEYS: ProfileKey[] = ['technician', 'admin_tech', 'admin'];
 const LABEL: Record<ProfileKey, string> = { technician: 'Technician', admin_tech: 'Admin/Technician', admin: 'Admin' };
 
+// The people this app is built for. Used as the defaults the first time;
+// after that profiles.local.json is the source.
+const PEOPLE: Record<ProfileKey, { loginId: string; fullName: string }> = {
+  technician: { loginId: 'AE/DL/01', fullName: 'Jugesh Kumar Gautam' },
+  admin_tech: { loginId: 'AE/DL/07', fullName: 'Tarun Parvish' },
+  admin: { loginId: 'viswanathan', fullName: 'Viswanathan' },
+};
+
 const root = join(__dirname, '..');
 const target = join(root, 'profiles.local.json');
 
@@ -38,7 +46,10 @@ function askHidden(q: string): Promise<string> {
 
 async function main() {
   const file = JSON.parse(readFileSync(existsSync(target) ? target : join(root, 'profiles.example.json'), 'utf8'));
-  if (!existsSync(target)) for (const key of KEYS) file[key].password = null; // never carry demo passwords over
+  if (!existsSync(target)) {
+    // Start from the real people, never carrying demo passwords over.
+    for (const key of KEYS) file[key] = { ...PEOPLE[key], password: null };
+  }
 
   console.log('Profiles:');
   KEYS.forEach((k, i) => console.log(`  ${i + 1}. ${LABEL[k]} (now: ${file[k].loginId} · ${file[k].fullName}${file[k].password ? '' : ' · no password'})`));
