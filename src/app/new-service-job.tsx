@@ -21,7 +21,7 @@ import { db } from '@/db/powersync';
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
 import { Glyph, kit, ServicePicker } from '@/ui/FieldKit';
-import { StorePicker } from '@/ui/StorePicker';
+import { AssignedPlacePicker } from '@/ui/AssignedPlacePicker';
 import { visiblePlace } from '@/maps/locationIdentity';
 import { AllocationPicker } from '@/maps/AllocationPicker';
 import {
@@ -187,7 +187,6 @@ export default function NewServiceJob() {
 
   const loc = (id: string | null | undefined) => locations.find((l) => l.id === id);
   const locName = (id: string | null | undefined) => loc(id)?.name ?? '—';
-  const stores = locations.filter((l) => l.type === 'titan_store');
   const stopPlaces = locations.filter(visiblePlace);
   const catalog = catalogRows.filter((c) => !isTrue(c.handled_separately));
   const stopByKey = (k: string | null) => stops.find((x) => x.key === k);
@@ -535,7 +534,7 @@ export default function NewServiceJob() {
       {types.length ? (
         <Card>
           <Label>Assigned Store</Label>
-          <StorePicker stores={stores} value={storeId} onChange={chooseStore} />
+          <AssignedPlacePicker places={stopPlaces} value={storeId} onChange={chooseStore} />
           {D && !I ? (
             <>
               <Label>After dismantling{T ? ' (items not transported)' : ''}</Label>

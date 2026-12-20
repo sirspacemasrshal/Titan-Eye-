@@ -129,16 +129,18 @@ export function StopsEditor({ stops, onChange, places, allocatedKeys, newId }: P
   );
 }
 
-function PlacePicker({
+export function PlacePicker({
   places,
   current,
   taken,
   onDone,
+  cancellable = true,
 }: {
   places: PlaceRow[];
   current: StopPlace | null;
   taken: Set<string>;
   onDone: (p: StopPlace | null) => void;
+  cancellable?: boolean;
 }) {
   const { userId } = useAuth();
   const {history,remember}=useRecents(userId??'');
@@ -302,7 +304,7 @@ function PlacePicker({
           />
         </View>
       ) : null}
-      <Button title="Cancel" variant="secondary" onPress={() => onDone(null)} />
+      {cancellable ? <Button title="Cancel" variant="secondary" onPress={() => onDone(null)} /> : null}
     </View>
   );
 }

@@ -11,7 +11,7 @@
 // - The responsible engineer is on the team, and every change of engineer is
 //   recorded in assignment_engineer_changes.
 // - Audit log of plan changes (jobs, chair units, items, stops).
-// - Checks: the job's store must be a Titan Eye+ store and cannot change after
+// - Checks: the job has an assigned store (any saved place), which cannot change after
 //   start (except by the admin); a technician can only start or complete a
 //   job; operation times in the order of the job's services; Lab Fittings are
 //   never dismantled or installed; after completion an engineer may only add
@@ -87,7 +87,7 @@ function auditTriggers(table: string): string[] {
 
 const assignmentTriggers = (): string[] => {
   const t = T('assignments');
-  const store = `(SELECT json_extract(data, '$.type') FROM ${T('locations')} WHERE id = ${N('store_location_id')})`;
+  const store = `(SELECT 1 FROM ${T('locations')} WHERE id = ${N('store_location_id')})`;
   const addToTeam = `
        INSERT INTO ${T('assignment_technicians')} (id, data)
        SELECT ${UUID}, json_object('assignment_id', new.id, 'profile_id', ${N('service_engineer_id')},
@@ -117,12 +117,12 @@ const assignmentTriggers = (): string[] => {
     // Checks first (BEFORE), so a rejected write changes nothing.
     `CREATE TRIGGER rules_check_insert_assignments BEFORE INSERT ON ${t} WHEN ${LIVE}
      BEGIN
-       SELECT RAISE(ABORT, 'The job''s store must be a Titan Eye+ store') WHERE ${store} IS NOT 'titan_store';
+       SELECT RAISE(ABORT, 'Choose the job''s assigned store') WHERE ${store} IS NULL;
      END`,
     `CREATE TRIGGER rules_check_update_assignments BEFORE UPDATE ON ${t} WHEN ${LIVE} AND new.data IS NOT old.data
      BEGIN
-       SELECT RAISE(ABORT, 'The job''s store must be a Titan Eye+ store')
-        WHERE ${N('store_location_id')} IS NOT ${O('store_location_id')} AND ${store} IS NOT 'titan_store';
+       SELECT RAISE(ABORT, 'Choose the job''s assigned store')
+        WHERE ${N('store_location_id')} IS NOT ${O('store_location_id')} AND ${store} IS NULL;
        SELECT RAISE(ABORT, 'The store cannot change after the job has started')
         WHERE ${N('store_location_id')} IS NOT ${O('store_location_id')} AND ${O('status')} <> 'draft'
           AND ${SESSION('role')} IS NOT 'admin';

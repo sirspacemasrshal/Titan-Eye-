@@ -113,10 +113,11 @@ test('adds the engineer to the team and records engineer changes', () => {
   for (const { id } of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
-test('the job store must be a Titan Eye+ store', () => {
+test('the job needs an assigned store, which may be any saved place', () => {
   base();
-  rejects(() => put('assignments', 'bad', { store_location_id: 'home', status: 'draft' }), 'must be a Titan Eye+ store');
-  rejects(() => put('assignments', 'bad', { store_location_id: null, status: 'draft' }), 'must be a Titan Eye+ store');
+  put('assignments', 'ok', { store_location_id: 'home', status: 'draft' });
+  rejects(() => put('assignments', 'bad', { store_location_id: null, status: 'draft' }), 'assigned store');
+  rejects(() => put('assignments', 'bad', { store_location_id: 'nowhere', status: 'draft' }), 'assigned store');
 });
 
 test('the store is fixed after start, except for the admin', () => {
