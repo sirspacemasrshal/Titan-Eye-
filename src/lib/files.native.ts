@@ -68,3 +68,23 @@ export function readLocalText(path: string | null | undefined): string | null {
   const file = localFileFor(path);
   return file.exists ? file.textSync() : null;
 }
+
+/** Link to show or open an evidence file (the phone's own copy). */
+export async function fileUrl(path: string | null | undefined): Promise<string | null> {
+  return localUri(path);
+}
+
+/** File contents as base64 for a job export, or null if this phone does not have it. */
+export async function readBase64(path: string): Promise<string | null> {
+  const file = localFileFor(path);
+  return file.exists ? file.base64() : null;
+}
+
+/** Store a file received in a job export (kept as is if this phone already has it). */
+export async function writeBase64(path: string, base64: string): Promise<void> {
+  ensureDir();
+  const target = localFileFor(path);
+  if (target.exists) return;
+  target.create();
+  await target.write(base64, { encoding: 'base64' });
+}

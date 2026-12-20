@@ -19,6 +19,7 @@ const icons = {
   arrow: 'm9 5 7 7-7 7',
   add: 'M4 12h16M12 4v16',
   check: 'm4 12 5 5L20 6',
+  transfer: 'M7 20V4M3 8l4-4 4 4M17 4v16m-4-4 4 4 4-4',
 };
 
 export function Glyph({

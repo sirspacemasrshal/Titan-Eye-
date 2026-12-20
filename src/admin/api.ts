@@ -4,7 +4,7 @@
 // (service types as lists, true/false flags, JSON values).
 import { db } from '@/db/powersync';
 import { checkRoute, saveRoute } from '@/db/route';
-import { localUri } from '@/lib/files';
+import { fileUrl } from '@/lib/files';
 import { newId, nowIso } from '@/lib/ids';
 import { me } from '@/lib/profiles';
 import type { StopDraft } from '@/maps/stops';
@@ -191,7 +191,7 @@ export type AssignmentRecord = Awaited<ReturnType<typeof loadAssignment>>;
 
 /** The evidence file (photo, signature, stamp, PDF) when it is on this device. */
 export async function signedUrl(_bucket: Bucket, path: string): Promise<string | null> {
-  return localUri(path);
+  return fileUrl(path);
 }
 
 /** Admin only. */

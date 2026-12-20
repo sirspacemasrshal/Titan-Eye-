@@ -73,7 +73,8 @@
     "test:rules": "tsx scripts/test-rules.ts",
     "profile:set": "tsx scripts/set-profile.ts",
     "web:assets": "powersync-web copy-assets",
-    "postinstall": "powersync-web copy-assets"
+    "postinstall": "powersync-web copy-assets",
+    "test:transfer": "tsx scripts/test-transfer.ts"
   },
   "private": true
 }

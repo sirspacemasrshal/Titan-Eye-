@@ -186,6 +186,18 @@ test('slip numbers are unique within a job, and only they may change after compl
   put('assignment_items', 'i9', { assignment_id: 'job2', equipment_id: 'eq-opt', handling: 'transport', slip_no: 1 }); // other job: fine
 });
 
+test('a technician can plan the work rows of a draft job, and not of a cancelled one', () => {
+  base();
+  job('job');
+  put('assignment_chair_units', 'u1', { assignment_id: 'job', work: 'dismantle' });
+  put('assignment_items', 'i1', { assignment_id: 'job', equipment_id: 'eq-opt', handling: 'transport' });
+  patch('assignment_items', 'i1', { handling: 'install' });
+  session(ADMIN, 'admin');
+  patch('assignments', 'job', { status: 'cancelled' });
+  session(TECH, 'service_engineer');
+  rejects(() => patch('assignment_items', 'i1', { handling: 'transport' }), 'only slip numbers can be added');
+});
+
 test('the audit log records plan changes with who made them', () => {
   base();
   job();

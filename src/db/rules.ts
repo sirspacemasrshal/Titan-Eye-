@@ -192,7 +192,7 @@ function workRowTriggers(table: string): string[] {
     `CREATE TRIGGER rules_check_update_${table} BEFORE UPDATE ON ${t} WHEN ${LIVE} AND new.data IS NOT old.data
      BEGIN
        SELECT RAISE(ABORT, 'This job is no longer in progress; only slip numbers can be added')
-        WHERE coalesce(${SESSION('role')}, '') NOT IN ('admin', 'admin_engineer') AND ${job('status')} IS NOT 'in_progress'
+        WHERE coalesce(${SESSION('role')}, '') NOT IN ('admin', 'admin_engineer') AND ${job('status')} NOT IN ('draft', 'in_progress')
           AND json_remove(new.data, '$.slip_no', '$.updated_at') IS NOT json_remove(old.data, '$.slip_no', '$.updated_at');
        ${checks}
      END`,

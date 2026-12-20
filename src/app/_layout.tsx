@@ -22,6 +22,7 @@ export default function RootLayout() {
           <Stack screenOptions={screenOptions}>
             <Stack.Screen name="admin" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ title: 'Sign in' }} />
+            <Stack.Screen name="transfer" options={{ title: 'Send & receive jobs' }} />
           </Stack>
         </AuthProvider>
       </PowerSyncContext.Provider>
@@ -46,6 +47,7 @@ export default function RootLayout() {
           <Stack.Screen name="job/[id]/route" options={{ title: 'Route' }} />
           <Stack.Screen name="history/index" options={{ title: 'Service History' }} />
           <Stack.Screen name="history/[id]" options={{ title: 'Service Job record' }} />
+          <Stack.Screen name="transfer" options={{ title: 'Send & receive jobs' }} />
           <Stack.Screen name="admin" options={{ headerShown: false }} />
         </Stack>
       </AuthProvider>

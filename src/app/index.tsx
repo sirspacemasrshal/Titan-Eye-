@@ -57,6 +57,18 @@ function MyJobs() {
           <Glyph name="arrow" size={18} />
         </Pressable>
       ) : null}
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.card, kit.inline, pressed && { backgroundColor: '#e1f4ff' }]}
+        onPress={() => router.push('/transfer')}
+      >
+        <Glyph name="transfer" size={22} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.navTitle}>Send &amp; receive jobs</Text>
+          <Body muted>Send chosen jobs as a file, or open a job file sent to you.</Body>
+        </View>
+        <Glyph name="arrow" size={18} />
+      </Pressable>
       <View style={[kit.inline, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
         <Text style={styles.title}>Assigned jobs{!isLoading && jobs.length ? ` (${jobs.length})` : ''}</Text>
         <Pressable

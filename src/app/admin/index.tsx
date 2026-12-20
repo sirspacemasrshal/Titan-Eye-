@@ -8,6 +8,7 @@ import { me } from '@/lib/profiles';
 import { Banner, Body, Button, Choice, NavRow, Row, Screen } from '@/ui/components';
 import { statusLabel } from '@/ui/labels';
 import { colors } from '@/ui/theme';
+import { WorkBanner } from '@/ui/WorkBanner';
 
 const filters = [
   { value: 'open', label: 'Open' },
@@ -34,8 +35,12 @@ export default function AssignmentList() {
 
   return (
     <Screen>
+      <WorkBanner />
       <Row style={{ justifyContent: 'space-between' }}>
-        <Button title="+ New Service Job" onPress={() => router.push('/admin/new')} />
+        <Row>
+          <Button title="+ New Service Job" onPress={() => router.push('/admin/new')} />
+          <Button title="Send & receive jobs" variant="secondary" onPress={() => router.push('/transfer')} />
+        </Row>
         {me?.role === 'admin' ? <Button title="Sign out" variant="secondary" onPress={() => void signOut()} /> : null}
       </Row>
       <Choice options={[...filters]} value={filter} onChange={setFilter} />
