@@ -4,7 +4,7 @@
 # mode change, which wipes `adb reverse`. This re-applies the forwards.
 # Usage: scripts/phone-ports-watch.sh   (Ctrl+C to stop)
 export PATH="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools:$PATH"
-PORTS=(54321 8080 8081)
+PORTS=(8081)
 
 while true; do
   if adb get-state >/dev/null 2>&1; then

@@ -5,7 +5,7 @@
 //
 // Signing out never deletes data: jobs live only on this device until they
 // are exported.
-import 'expo-sqlite/localStorage/install';
+import './localStorage';
 
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 

@@ -14,19 +14,21 @@ const screenOptions = {
 };
 
 export default function RootLayout() {
-  // Web = management screens (online, Supabase directly).
+  // Web = the Admin's management screens, on a database kept in the browser.
   if (Platform.OS === 'web') {
     return (
-      <AuthProvider>
-        <Stack screenOptions={screenOptions}>
-          <Stack.Screen name="admin" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ title: 'Sign in' }} />
-        </Stack>
-      </AuthProvider>
+      <PowerSyncContext.Provider value={db}>
+        <AuthProvider>
+          <Stack screenOptions={screenOptions}>
+            <Stack.Screen name="admin" options={{ headerShown: false }} />
+            <Stack.Screen name="login" options={{ title: 'Sign in' }} />
+          </Stack>
+        </AuthProvider>
+      </PowerSyncContext.Provider>
     );
   }
 
-  // Android = technician app (offline-first via PowerSync).
+  // Android = the three phone apps, on a database kept on the device.
   return (
     <PowerSyncContext.Provider value={db}>
       <AuthProvider>

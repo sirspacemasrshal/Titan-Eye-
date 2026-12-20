@@ -49,3 +49,6 @@ supabase/.temp
 
 # Real logins (password hashes) for the builds: keep a private backup
 profiles.local.json
+
+# PowerSync web workers (copied by npm run web:assets)
+/public/@powersync
