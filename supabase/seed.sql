@@ -213,3 +213,16 @@ from (values
 -- Responsible service engineer (2026-12-16). The trigger keeps them on the team.
 update public.assignments set service_engineer_id = '0000000a-0000-4000-8000-000000000002'
 where id in ('0000000e-0000-4000-8000-000000000001', '0000000e-0000-4000-8000-000000000002');
+
+-- Seed runs after the route backfill migration. Give both fixture units
+-- the same pickup and drop links generated for upgraded installations.
+insert into public.assignment_stops (assignment_id, seq, stop_type, location_id)
+select u.assignment_id, p.seq, p.kind::public.stop_type, p.loc
+from public.assignment_chair_units u
+cross join lateral (values (1,'pickup',u.origin_location_id),(2,'drop',u.destination_location_id)) p(seq,kind,loc)
+where u.id in ('00000010-0000-4000-8000-000000000001','00000010-0000-4000-8000-000000000002');
+update public.assignment_chair_units u
+set pickup_stop_id=p.id,drop_stop_id=d.id
+from public.assignment_stops p, public.assignment_stops d
+where p.assignment_id=u.assignment_id and d.assignment_id=u.assignment_id and p.seq=1 and d.seq=2
+  and u.id in ('00000010-0000-4000-8000-000000000001','00000010-0000-4000-8000-000000000002');

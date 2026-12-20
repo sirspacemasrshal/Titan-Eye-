@@ -50,11 +50,11 @@ select lives_ok(
      values ('0000000e-0000-4000-8000-0000000000d1', '0000000d-0000-4000-8000-0000000000d1', 'transport',
              '0000000b-0000-4000-8000-000000000003') $$,
   'Technician can add an item to their own job');
-select throws_ok(
+select lives_ok(
   $$ insert into assignment_items (assignment_id, equipment_id, handling, destination_location_id)
      values ('0000000e-0000-4000-8000-000000000002', '0000000d-0000-4000-8000-0000000000d1', 'transport',
              '0000000b-0000-4000-8000-000000000003') $$,
-  '42501', null, 'Technician cannot add items to a job the office created');
+  'Assigned engineer may edit an office-created draft under the plan editing policy');
 
 -- 'install' handling: the item stays at (is installed at) the job's store.
 reset role;

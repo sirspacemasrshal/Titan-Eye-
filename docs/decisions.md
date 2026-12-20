@@ -145,7 +145,7 @@ Short log of decisions and why. Source of truth for business rules: [briefing.md
 | # | Decision | Why |
 |---|---|---|
 | U1 | One Service Job holds the plan (categories, store, stops, Chair Units, items and their allocation) and the actual record (checklists, dismantled/installed times, handovers, slips). On the phone a new job is **Save as draft** or **Save & start**; **Edit plan** reopens the same form filled in | Prompt §1; no second record type. |
-| U2 | Any engineer on the job may edit the plan while it is a draft or in progress, including admin-made drafts. The store is fixed once started (admin can still change it). Only admins reassign the engineer or change the job/row identity (`assignment_id`, `equipment_id`, `chair_unit_id`) — `private.guard_engineer_columns` (work columns \| plan columns) | User answers: "Plan stays editable after Start", "Also admin-made drafts". |
+| U2 | Any engineer on the job may edit the plan while it is a draft or in progress, including admin-made drafts. The Assigned Store can change during plan editing, including after Start. Only admins reassign the engineer or change the job/row identity (`assignment_id`, `equipment_id`, `chair_unit_id`) — `private.guard_engineer_columns` (work columns \| plan columns) | User answers: "Plan stays editable after Start", "Also admin-made drafts". |
 | U3 | A Chair Unit or item that already has a handover in the job cannot be removed from the plan (23514) | Keeps actual records attached to a planned row. |
 | U4 | Rows the engineer did not touch keep the handling the admin set; a row is rewritten only when its allocation, its stops or the job's categories/store/"after dismantling" change | Avoids silently replacing office decisions. |
 | U5 | Planned vs actual: plan rows are current values; every plan change is in `audit_log` (web shows "Plan changes after the job started", admin only); the actual record is handovers, checks and timestamps. The web record shows both side by side | Prompt §1 "separate planned and actual execution records", without duplicating rows. |
@@ -154,6 +154,12 @@ Short log of decisions and why. Source of truth for business rules: [briefing.md
 | U8 | Old handovers' signatures, stamps and receiver names are **hidden** in phone and web, not deleted (columns and files kept) | User answered "remove"; deletion is irreversible, so only on explicit confirmation. |
 | U9 | Receiving slips: generated from the job, shared with any app; the signed/stamped photo or PDF is uploaded as a signed copy, kept separate from the generated PDF. A slip records the job, its place and — drop slips, and pickup slips once the handover leaving that place exists — the handover. Additional Notes are optional for every slip kind and the section is left out when empty. Slips print "Service Engineer: name" above FOR TITAN EYE PLUS | Prompt §3–5. |
 | U10 | Technician details: a job an engineer creates gets them as creator and responsible engineer (shown on the form with their ID — profiles have no staff code, so the ID is the first 8 characters of their profile id). An admin-created job records the admin as creator and the chosen engineer as assignee. `assignment_engineer_changes` (written by trigger, backfilled from the audit log) keeps every change of responsible engineer; phone and web show it | Prompt §5. |
+
+## Equipment asset tags (2026-12-17)
+
+| # | Decision | Why |
+|---|---|---|
+| E4 | Optional **asset tag / serial** (`equipment.label`, until now unused) can be typed when editing or registering. Engineers may change only the tag of an equipment record (trigger `equipment_guard_engineer`, 42501 otherwise); admins anything. Tags are not unique in the database, so offline uploads cannot fail on them — the app warns about repeats. A typed tag stops the B / C flow from silently reusing a record that has a different tag | User answer "Also add a label field". |
 
 ## Later (not Phase 1)
 

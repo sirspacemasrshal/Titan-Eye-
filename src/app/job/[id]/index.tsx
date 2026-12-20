@@ -1,12 +1,13 @@
 import { useQuery } from '@powersync/react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import { db } from '@/db/powersync';
 import { useDeliveries, useHandovers, useJob, useJobChairUnits, useJobItems } from '@/db/queries';
 import { Banner, Body, Button, Card, Label, NavRow, Screen, Title } from '@/ui/components';
-import { parseServiceTypes, serviceCategoryLabel, shortId, serviceTypeLabel, serviceTypesText, statusLabel, workLabel } from '@/ui/labels';
+import { parseServiceTypes, serviceCategoryLabel, shortId, serviceTypeLabel, serviceTypesText, workLabel } from '@/ui/labels';
+import { Glyph, kit, StatusBadge } from '@/ui/FieldKit';
 import { SyncBanner } from '@/ui/SyncBanner';
 import { colors } from '@/ui/theme';
 
@@ -43,10 +44,10 @@ export default function JobOverview() {
   const editable = job.status === 'in_progress';
   const types = parseServiceTypes(job.service_types);
 
-  // Execution order progress: Dismantling → Transportation → Installation.
+  // Progress follows the order saved on the job.
   const toDismantle = [
     ...chairUnits.filter((u) => u.work !== 'install').map((u) => !!u.dismantled_at),
-    ...items.filter((i) => i.category === 'optical_item' && i.dismantled_at).map(() => true),
+    ...items.filter((i) => i.category === 'optical_item' && (types.includes('dismantling') || i.dismantled_at)).map(i => !!i.dismantled_at),
   ];
   const moving = [
     ...chairUnits.filter((u) => u.origin_id !== u.destination_id).map((u) => ({ asset: u.chair_unit_id, dest: u.destination_id })),
@@ -56,12 +57,12 @@ export default function JobOverview() {
   const delivered = moving.filter((m) => deliveries.some((d) => d.asset_id === m.asset && d.to_location_id === m.dest)).length;
   const toInstall = [
     ...chairUnits.filter((u) => u.work !== 'dismantle').map((u) => !!u.installed_at),
-    ...items.filter((i) => i.category === 'optical_item' && (i.handling === 'install' || i.installed_at)).map((i) => !!i.installed_at),
+    ...items.filter((i) => i.category === 'optical_item' && (i.handling === 'install' || (i.handling === 'transport' && types.includes('installation')) || i.installed_at)).map((i) => !!i.installed_at),
   ];
-  const progress: Record<string, string> = {
-    dismantling: `${toDismantle.filter(Boolean).length}/${toDismantle.length} dismantled`,
-    transportation: `${delivered}/${moving.length} delivered`,
-    installation: `${toInstall.filter(Boolean).length}/${toInstall.length} installed`,
+  const progress = {
+    dismantling: { done: toDismantle.filter(Boolean).length, total: toDismantle.length, verb: 'dismantled' },
+    transportation: { done: delivered, total: moving.length, verb: 'delivered' },
+    installation: { done: toInstall.filter(Boolean).length, total: toInstall.length, verb: 'installed' },
   };
   const optical = items.filter((i) => i.category === 'optical_item');
   const lab = items.filter((i) => i.category === 'lab_fitting');
@@ -82,15 +83,15 @@ export default function JobOverview() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: job.store_name }} />
+      <Stack.Screen options={{ title: 'Job details' }} />
       <SyncBanner />
 
       <Card>
+        <StatusBadge status={job.status} />
         <Title>{job.store_name}</Title>
         <Body muted>{[job.store_code, job.city, job.scheduled_date].filter(Boolean).join(' · ')}</Body>
         {types.length ? <Body>Service: {serviceTypesText(types)}</Body>
           : job.service_category ? <Body>Service: {serviceCategoryLabel[job.service_category]}</Body> : null}
-        <Text style={{ fontWeight: '700', color: editable ? colors.primary : colors.muted }}>{statusLabel[job.status]}</Text>
         {people[0] ? (
           <>
             <Body>Service Engineer: {people[0].engineer_name ?? '—'}{people[0].engineer_id ? ` (ID ${shortId(people[0].engineer_id)})` : ''}</Body>
@@ -108,8 +109,24 @@ export default function JobOverview() {
 
       {types.length ? (
         <Card>
-          <Label>Progress (in this order)</Label>
-          {types.map((t, i) => <Body key={t}>{i + 1}. {serviceTypeLabel[t]}: {progress[t]}</Body>)}
+          <Title>Service progress</Title>
+          {types.map((t, i) => {
+            const { done, total, verb } = progress[t];
+            return (
+              <View key={t} style={kit.inline}>
+                <View style={kit.iconBox}><Glyph name={t} /></View>
+                <View style={{ flex: 1, gap: 5 }}>
+                  <Label>{i + 1}. {serviceTypeLabel[t]}</Label>
+                  <Body muted>{total ? `${done} of ${total} ${verb}` : 'No items assigned'}</Body>
+                  {total > 0 && (
+                    <View style={{ height: 5, borderRadius: 3, backgroundColor: colors.bg }}>
+                      <View style={{ height: 5, borderRadius: 3, width: `${100 * done / total}%`, backgroundColor: done === total ? colors.present : colors.primary }} />
+                    </View>
+                  )}
+                </View>
+              </View>
+            );
+          })}
         </Card>
       ) : null}
 

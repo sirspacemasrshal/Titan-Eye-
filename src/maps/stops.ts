@@ -37,6 +37,11 @@ export function newStop(key: string, stopType: StopType = 'drop'): StopDraft {
   return { key, stopType, place: null, legDistanceM: null, legDurationS: null };
 }
 
+export function endpoints(stops: StopDraft[]): StopDraft[] {
+  return stops.map((s,i) => i === 0 ? {...s,stopType:'pickup'} :
+    i === stops.length-1 ? {...s,stopType:'drop'} : s);
+}
+
 const clearLegs = (stops: StopDraft[]) => stops.map((s) => ({ ...s, legDistanceM: null, legDurationS: null }));
 
 export function moveStop(stops: StopDraft[], index: number, dir: -1 | 1): StopDraft[] {
@@ -44,17 +49,17 @@ export function moveStop(stops: StopDraft[], index: number, dir: -1 | 1): StopDr
   if (j < 0 || j >= stops.length) return stops;
   const next = [...stops];
   [next[index], next[j]] = [next[j], next[index]];
-  return clearLegs(next);
+  return endpoints(clearLegs(next));
 }
 
 export function removeStop(stops: StopDraft[], key: string): StopDraft[] {
-  return clearLegs(stops.filter((s) => s.key !== key));
+  return stops.length <= 2 ? stops : endpoints(clearLegs(stops.filter((s) => s.key !== key)));
 }
 
 export function updateStop(stops: StopDraft[], key: string, patch: Partial<StopDraft>): StopDraft[] {
   const changesRoute = 'place' in patch;
   const next = stops.map((s) => (s.key === key ? { ...s, ...patch } : s));
-  return changesRoute ? clearLegs(next) : next;
+  return endpoints(changesRoute ? clearLegs(next) : next);
 }
 
 /** Map position of a stop, if known. */
@@ -81,9 +86,9 @@ export function stopProblems(stops: StopDraft[]): string[] {
   else {
     if (!stops.some(canPickUp)) out.push('At least one stop must be a Pickup.');
     if (!stops.some(canDrop)) out.push('At least one stop must be a Drop.');
-    if (stops[0] && !canPickUp(stops[0])) out.push('The first stop must be a Pickup.');
+    if (stops[0] && stops[0].stopType !== 'pickup') out.push('The first stop must be a Pickup.');
     const last = stops[stops.length - 1];
-    if (last && !canDrop(last)) out.push('The last stop must be a Drop.');
+    if (last && last.stopType !== 'drop') out.push('The last stop must be a Drop.');
   }
   return out;
 }

@@ -34,6 +34,18 @@ export type Database = {
   };
   public: {
     Tables: {
+      recent_places: {
+        Row: { id: string; user_id: string; place: string; selected_at: string };
+        Insert: { id: string; user_id: string; place: string; selected_at: string };
+        Update: { id?: string; user_id?: string; place?: string; selected_at?: string };
+        Relationships: [{
+          foreignKeyName: 'recent_places_user_id_fkey';
+          columns: ['user_id'];
+          isOneToOne: false;
+          referencedRelation: 'profiles';
+          referencedColumns: ['id'];
+        }];
+      };
       assignment_chair_units: {
         Row: {
           assignment_id: string;
@@ -1148,6 +1160,9 @@ export type Database = {
       locations: {
         Row: {
           address: string | null;
+          area: string | null;
+          district: string | null;
+          pin_code: string | null;
           city: string | null;
           contact_name: string | null;
           contact_phone: string | null;
@@ -1167,6 +1182,9 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           address?: string | null;
+          area?: string | null;
+          district?: string | null;
+          pin_code?: string | null;
           city?: string | null;
           contact_name?: string | null;
           contact_phone?: string | null;
@@ -1185,6 +1203,9 @@ export type Database = {
         };
         Update: {
           address?: string | null;
+          area?: string | null;
+          district?: string | null;
+          pin_code?: string | null;
           city?: string | null;
           contact_name?: string | null;
           contact_phone?: string | null;
@@ -1529,6 +1550,10 @@ export type Database = {
       };
     };
     Functions: {
+      register_assigned_store: {
+        Args: { p_id: string; p_place_id: string; p_title: string; p_area: string; p_district: string; p_pin: string; p_address: string; p_lat: number; p_lng: number };
+        Returns: Database["public"]["Tables"]["locations"]["Row"][];
+      };
       apply_changes: { Args: { p_ops: Json }; Returns: undefined };
       check_handling_destination:
         | {

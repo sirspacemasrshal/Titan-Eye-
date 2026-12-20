@@ -1,12 +1,12 @@
 // New Service Job (phone), also used to edit the plan of an existing one
 // (route param jobId). Categories: Dismantling, Transportation, Installation —
-// any combination, carried out in that order. Only the sections that apply are
+// any combination, carried out in selection order. Only the sections that apply are
 // shown. Works offline: everything is written to the local database in one
 // transaction, which uploads as one server transaction (apply_changes).
 // A new job can be saved as a draft or saved and started. The engineer who
 // creates it is creator and responsible engineer; the database puts them on
 // the team. Any engineer on the job may edit the plan while it is a draft or
-// in progress (store only while a draft). Rows already handed over in this job
+// in progress. Rows already handed over in this job
 // cannot be removed. Untouched rows keep the handling the admin set.
 // Transportation is planned as ordered stops (Pickup / Drop / Both); each
 // Chair Unit and item is allocated a pickup and a drop stop. Planning never
@@ -20,20 +20,24 @@ import { db } from '@/db/powersync';
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
 import { supabase } from '@/lib/supabase';
+import { Glyph, kit, ServicePicker } from '@/ui/FieldKit';
+import { StorePicker } from '@/ui/StorePicker';
+import { visiblePlace } from '@/maps/locationIdentity';
 import { AllocationPicker } from '@/maps/AllocationPicker';
 import {
-  type Allocation, allocationProblem, canPickUp, defaultAllocation, draftsFromRows, newStop, NONE, pruneAllocation,
+  type Allocation, allocationProblem, canPickUp, defaultAllocation, endpoints, draftsFromRows, newStop, NONE, pruneAllocation,
   type StopDraft, stopProblems, type StopRow,
 } from '@/maps/stops';
 import { StopsEditor } from '@/maps/StopsEditor';
 import { Banner, Body, Button, Card, Choice, Field, Label, Row, Screen, styles, Title } from '@/ui/components';
 import {
-  conditionLabel, type Handling, parseServiceTypes, type ServiceType, serviceTypeLabel, serviceTypeOrder, serviceTypesLiteral, shortId,
+  conditionLabel, type Handling, parseServiceTypes, type ServiceType, toggleService, serviceTypesLiteral, shortId,
 } from '@/ui/labels';
 import { colors, space } from '@/ui/theme';
 
 type Work = 'install' | 'dismantle' | 'both';
 type LocationRow = {
+  area: string | null; district: string | null; pin_code: string | null;
   id: string; type: string; name: string; address: string | null; city: string | null;
   latitude: number | null; longitude: number | null; place_id: string | null;
 };
@@ -42,13 +46,15 @@ type UnitRow = {
   registered_location_id: string; current_location_id: string;
 };
 type CatalogRow = { id: string; name: string; category: string; sort_order: number; handled_separately: unknown; variant_options: string | null };
-type EquipmentRow = { id: string; catalog_id: string; variant: string | null; registered_location_id: string };
+type EquipmentRow = { id: string; catalog_id: string; variant: string | null; label: string | null; registered_location_id: string };
 type NewUnit = { id: string; ref: string; unitType: 'optical' | 'doctor'; brand: 'apasamy' | 'plantech' | 'other'; brandOther: string; model: string };
 /** rowId is set for rows already in the job. */
 type UnitPick = { unitId: string; alloc: Allocation; rowId?: string; handedOver?: boolean };
 type ItemPick = {
   key: string; catalogId: string; variant: string; alloc: Allocation; // no stops = not transported (stays)
   rowId?: string; equipmentId?: string; handedOver?: boolean;
+  /** Optional asset tag / serial typed for this record. */
+  tag?: string;
 };
 type JobRow = { id: string; status: string; store_location_id: string; service_types: string | null; notes: string | null };
 type PlanRow = {
@@ -82,9 +88,13 @@ export default function NewServiceJob() {
   const router = useRouter();
   const { jobId: editId } = useLocalSearchParams<{ jobId?: string }>();
   const editing = !!editId;
-  const { data: locations, isLoading: locationsLoading } = useQuery<LocationRow>(
-    `SELECT id, type, name, address, city, latitude, longitude, place_id FROM locations WHERE deleted_at IS NULL
+  const [addedStores, setAddedStores] = useState<LocationRow[]>([]);
+  const { data: syncedLocations, isLoading: locationsLoading } = useQuery<LocationRow>(
+    `SELECT id, type, name, address, city, latitude, longitude, place_id, area, district, pin_code FROM locations WHERE deleted_at IS NULL
      ORDER BY CASE type WHEN 'titan_store' THEN 0 WHEN 'company_office' THEN 1 ELSE 2 END, name`);
+  // Include new registrations immediately, before PowerSync delivers the location.
+  const pending = addedStores.filter(row => !syncedLocations.some(l => l.id === row.id && l.area));
+  const locations = [...pending, ...syncedLocations.filter(l => !pending.some(row => row.id === l.id))];
   // Current location = latest custody-moving handover this phone knows of, else where it was registered.
   const { data: units } = useQuery<UnitRow>(
     `SELECT cu.id, cu.titan_ref_id, cu.unit_type, cu.brand, cu.brand_other, cu.model, cu.registered_location_id,
@@ -96,7 +106,7 @@ export default function NewServiceJob() {
   const { data: catalogRows } = useQuery<CatalogRow>(
     'SELECT id, name, category, sort_order, handled_separately, variant_options FROM equipment_catalog WHERE deleted_at IS NULL ORDER BY sort_order');
   const { data: equipment } = useQuery<EquipmentRow>(
-    'SELECT id, catalog_id, variant, registered_location_id FROM equipment WHERE deleted_at IS NULL');
+    'SELECT id, catalog_id, variant, label, registered_location_id FROM equipment WHERE deleted_at IS NULL');
 
   const { data: me } = useQuery<{ full_name: string | null }>('SELECT full_name FROM profiles WHERE id = ?', [userId ?? '']);
 
@@ -150,13 +160,14 @@ export default function NewServiceJob() {
     setStoreId(job.store_location_id);
     setAfter(afterKind);
     setNotes(job.notes ?? '');
-    if (drafts.length) setStops(drafts);
+    if (drafts.length) setStops(endpoints(drafts));
     setUnitPicks(savedUnits.map((r) => ({
       unitId: r.chair_unit_id!, rowId: r.id, handedOver: isTrue(r.handed),
       alloc: { pickupKey: r.pickup_stop_id, dropKey: r.drop_stop_id },
     })));
     setItems(savedItems.map((r) => ({
       key: r.id, rowId: r.id, catalogId: r.catalog_id!, variant: r.variant ?? '', equipmentId: r.equipment_id, handedOver: isTrue(r.handed),
+      tag: equipment.find((e) => e.id === r.equipment_id)?.label ?? '',
       alloc: { pickupKey: r.pickup_stop_id, dropKey: r.drop_stop_id },
     })));
     setOrig({
@@ -171,13 +182,11 @@ export default function NewServiceJob() {
   const T = types.includes('transportation');
   const I = types.includes('installation');
   const status = orig?.status ?? 'new';
-  const canEditStore = status === 'new' || status === 'draft';
 
   const loc = (id: string | null | undefined) => locations.find((l) => l.id === id);
   const locName = (id: string | null | undefined) => loc(id)?.name ?? '—';
   const stores = locations.filter((l) => l.type === 'titan_store');
-  // Stops: registered stores, Munirka Godown and other company places, other saved places (not the vehicle).
-  const stopPlaces = locations.filter((l) => l.type !== 'company_vehicle');
+  const stopPlaces = locations.filter(visiblePlace);
   const catalog = catalogRows.filter((c) => !isTrue(c.handled_separately));
   const stopByKey = (k: string | null) => stops.find((x) => x.key === k);
   const stopNo = (k: string | null) => stops.findIndex((x) => x.key === k) + 1;
@@ -200,8 +209,9 @@ export default function NewServiceJob() {
     const s = stopByKey(k);
     return s ? `${s.stopType}|${s.place?.locationId ?? ''}` : '';
   };
-  const jobChanged = !orig || orig.typesLit !== serviceTypesLiteral(types) || orig.after !== after || orig.storeId !== storeId;
+  const jobChanged = !orig || orig.typesLit !== serviceTypesLiteral(types) || orig.after !== after;
   const touched = (o: Original | undefined, a: Allocation) => !o || jobChanged
+    || (orig?.storeId !== storeId && !a.pickupKey && !a.dropKey)
     || o.pickupKey !== a.pickupKey || o.dropKey !== a.dropKey || o.pickupSig !== stopSig(a.pickupKey) || o.dropSig !== stopSig(a.dropKey);
   const unitTouched = (p: UnitPick) => !p.rowId || touched(orig?.units.get(p.rowId), p.alloc);
   const itemTouched = (p: ItemPick) => !p.rowId || touched(orig?.items.get(p.rowId), p.alloc);
@@ -213,9 +223,9 @@ export default function NewServiceJob() {
   };
 
   // When dismantling at the store, the first stop starts there.
-  const defaultFirstRoute = (nextTypes: ServiceType[], nextStore: string | null) => {
-    const l = locations.find((x) => x.id === nextStore);
-    if (nextTypes.includes('transportation') && nextTypes.includes('dismantling') && l) {
+  const defaultFirstRoute = (nextTypes: ServiceType[], nextStore: string | null, selected?: LocationRow) => {
+    const l = selected ?? locations.find((x) => x.id === nextStore);
+    if (nextTypes.includes('dismantling') && nextTypes.indexOf('transportation') > nextTypes.indexOf('dismantling') && l) {
       setStops((st) => (st[0] && !st[0].place ? [{ ...st[0], place: {
         locationId: l.id, isNew: false, type: l.type, name: l.name, address: [l.address, l.city].filter(Boolean).join(', ') || null,
         latitude: l.latitude, longitude: l.longitude, placeId: l.place_id, coordsSource: l.latitude != null ? 'manual' : null,
@@ -223,13 +233,14 @@ export default function NewServiceJob() {
     }
   };
   const toggleType = (t: ServiceType) => {
-    const next = types.includes(t) ? types.filter((x) => x !== t) : serviceTypeOrder.filter((x) => x === t || types.includes(x));
+    const next = toggleService(types, t);
     setTypes(next);
     defaultFirstRoute(next, storeId);
   };
-  const chooseStore = (id: string | null) => {
+  const chooseStore = (id: string | null, selected?: LocationRow) => {
+    if (selected) setAddedStores(prev => [...prev.filter(l => l.id !== selected.id), selected]);
     setStoreId(id);
-    defaultFirstRoute(types, id);
+    defaultFirstRoute(types, id, selected);
   };
 
   // ---------------- What each pick means for the database ----------------
@@ -276,7 +287,7 @@ export default function NewServiceJob() {
   const saveStops = T && !routeEmpty;
   const baseProblems: string[] = [];
   if (types.length === 0) baseProblems.push('Choose at least one Service Category.');
-  if (!storeId) baseProblems.push('Choose the Titan Eye+ store.');
+  if (!storeId) baseProblems.push('Select an assigned store.');
   const stopIssues = T ? stopProblems(stops) : [];
   const rowProblems: string[] = [];
   for (const p of unitPicks) {
@@ -293,6 +304,13 @@ export default function NewServiceJob() {
     ...(unitPicks.length === 0 && items.length === 0 ? [NOTHING_PICKED] : []),
     ...rowProblems,
   ];
+  // Asset tags are not unique in the database (offline uploads must not fail on them): warn only.
+  const tagOf = (i: ItemPick) => (i.tag ?? '').trim().toLowerCase();
+  const tagWarnings = items.filter((i) => tagOf(i)).flatMap((i) => {
+    const others = [...equipment.filter((e) => e.id !== i.equipmentId && (e.label ?? '').trim().toLowerCase() === tagOf(i)).map((e) => e.id),
+      ...items.filter((o) => o !== i && tagOf(o) === tagOf(i)).map((o) => o.key)];
+    return others.length ? [`Asset tag ${i.tag!.trim()} is also used by another record.`] : [];
+  }).filter((w, n, all) => all.indexOf(w) === n);
   const draftProblems = [...baseProblems, ...(saveStops ? stopIssues : []), ...rowProblems];
   function unitRef(id: string) {
     return units.find((u) => u.id === id)?.titan_ref_id ?? newUnits.find((n) => n.id === id)?.ref ?? '?';
@@ -313,7 +331,7 @@ export default function NewServiceJob() {
         // 0. New places found by address search or pin (saved as type 'other').
         for (const st of stopsToSave) {
           const pl = st.place!;
-          if (!pl.isNew) continue;
+          if (!pl.isNew || loc(pl.locationId)) continue;
           await tx.execute(
             `INSERT INTO locations (id, type, name, address, latitude, longitude, place_id, coords_source, created_by, created_at)
              VALUES (?, 'other', ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -332,20 +350,29 @@ export default function NewServiceJob() {
         // 2. New items: reuse the record already at the pickup place, else register one there.
         const used = new Set<string>(items.map((i) => i.equipmentId).filter((x): x is string => !!x));
         const newEquipment = new Map<string, string>(); // pick key → equipment id
-        for (const pick of items.filter((i) => !i.rowId)) {
+        for (const pick of items.filter((i) => !i.rowId && !i.equipmentId)) {
           const plan = itemPlan(pick) as ItemPlan;
+          const tag = pick.tag?.trim() || null;
           const existing = equipment.find((e) => e.catalog_id === pick.catalogId && e.registered_location_id === plan.origin
-            && (e.variant ?? '') === pick.variant && !used.has(e.id));
+            && (e.variant ?? '') === pick.variant && !used.has(e.id) && (!tag || !e.label || e.label === tag));
           let equipmentId = existing?.id;
           if (!equipmentId) {
             equipmentId = newId();
             await tx.execute(
-              'INSERT INTO equipment (id, catalog_id, variant, registered_location_id) VALUES (?, ?, ?, ?)',
-              [equipmentId, pick.catalogId, pick.variant || null, plan.origin],
+              'INSERT INTO equipment (id, catalog_id, variant, label, registered_location_id) VALUES (?, ?, ?, ?, ?)',
+              [equipmentId, pick.catalogId, pick.variant || null, tag, plan.origin],
             );
+          } else if (tag && existing!.label !== tag) {
+            await tx.execute('UPDATE equipment SET label = ? WHERE id = ?', [tag, equipmentId]);
           }
           used.add(equipmentId);
           newEquipment.set(pick.key, equipmentId);
+        }
+        // Existing records already in the plan: only the asset tag may change.
+        for (const pick of items.filter((i) => i.equipmentId)) {
+          const tag = pick.tag?.trim() || null;
+          const now = equipment.find((e) => e.id === pick.equipmentId)?.label ?? null;
+          if (tag !== now && (tag || now)) await tx.execute('UPDATE equipment SET label = ? WHERE id = ?', [tag, pick.equipmentId!]);
         }
         // 3. The Service Job.
         if (!orig) {
@@ -357,9 +384,10 @@ export default function NewServiceJob() {
               userId, userId, start ? now : null, start ? userId : null, now],
           );
         } else {
+          const storeChanged = orig.storeId !== storeId;
           await tx.execute(
-            `UPDATE assignments SET service_types = ?, notes = ?${canEditStore ? ', store_location_id = ?' : ''} WHERE id = ?`,
-            [serviceTypesLiteral(types), notes.trim() || null, ...(canEditStore ? [storeId] : []), jobId],
+            `UPDATE assignments SET service_types = ?, notes = ?${storeChanged ? ', store_location_id = ?' : ''} WHERE id = ?`,
+            [serviceTypesLiteral(types), notes.trim() || null, ...(storeChanged ? [storeId] : []), jobId],
           );
           // Free the saved rows from their stops, so stops can be reordered, retyped or removed.
           for (const table of ['assignment_chair_units', 'assignment_items']) {
@@ -430,7 +458,7 @@ export default function NewServiceJob() {
               `INSERT INTO assignment_items (id, assignment_id, equipment_id, handling, origin_location_id, destination_location_id,
                                              pickup_stop_id, drop_stop_id)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              [newId(), jobId, newEquipment.get(pick.key)!, plan.handling, plan.origin, plan.dest, alloc.pickupKey, alloc.dropKey]);
+              [newId(), jobId, pick.equipmentId ?? newEquipment.get(pick.key)!, plan.handling, plan.origin, plan.dest, alloc.pickupKey, alloc.dropKey]);
           }
         }
         // 6. Rows taken out of the plan (never those already handed over).
@@ -485,29 +513,25 @@ export default function NewServiceJob() {
       {editing ? <Stack.Screen options={{ title: 'Edit plan' }} /> : null}
       {/* Service Category */}
       <Card>
-        <Title>Service Category</Title>
-        <Body muted>Choose one or more. They are carried out in this order.</Body>
-        <View style={styles.choiceRow}>
-          {serviceTypeOrder.map((t, i) => {
-            const on = types.includes(t);
-            return <Button key={t} title={`${on ? '✓ ' : ''}${i + 1}. ${serviceTypeLabel[t]}`} variant={on ? 'primary' : 'secondary'} onPress={() => toggleType(t)} />;
-          })}
-        </View>
+        <Title>Service category</Title>
+        <Body muted>Select services in the order of work.</Body>
+        <ServicePicker types={types} onToggle={toggleType} />
       </Card>
 
       {!editing && userId ? (
-        <Card>
-          <Label>Service Engineer</Label>
-          <Body>{me[0]?.full_name ?? '—'} (ID {shortId(userId)})</Body>
+        <Card style={kit.inline}>
+          <View style={kit.iconBox}><Glyph name="engineer" size={23} /></View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Body muted>Service engineer · {shortId(userId)}</Body>
+            <Text style={styles.navTitle}>{me[0]?.full_name ?? '—'}</Text>
+          </View>
         </Card>
       ) : null}
 
       {types.length ? (
         <Card>
-          <Label>Titan Eye+ store{T && !D && !I ? ' this job is for' : ''}</Label>
-          {canEditStore
-            ? <Choice options={stores.map((s) => ({ value: s.id, label: s.name }))} value={storeId} onChange={chooseStore} />
-            : <Body>{locName(storeId)} (fixed once the job has started)</Body>}
+          <Label>Assigned Store</Label>
+          <StorePicker stores={stores} value={storeId} onChange={chooseStore} />
           {D && !I ? (
             <>
               <Label>After dismantling{T ? ' (items not transported)' : ''}</Label>
@@ -515,7 +539,7 @@ export default function NewServiceJob() {
                 value={after} onChange={setAfter} />
             </>
           ) : null}
-          <Field label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
+          <Field label="Notes (optional)" placeholder="Add instructions for this job" value={notes} onChangeText={setNotes} multiline />
         </Card>
       ) : null}
 
@@ -636,8 +660,11 @@ export default function NewServiceJob() {
                       onChange={(v) => setPick({ variant: v, alloc: pick?.alloc ?? startAlloc() })} onClear={() => setPick(null)} />
                   ) : null}
                   {pick ? (
-                    <ItemRowEditor row={pick} T={T} D={D} I={I} stops={stops} storeName={locName(storeId)} plan={itemPlan(pick)}
-                      onChange={(next) => updateRow(pick, next)} hideHeader />
+                    <>
+                      <ItemRowEditor row={pick} T={T} D={D} I={I} stops={stops} storeName={locName(storeId)} plan={itemPlan(pick)}
+                        onChange={(next) => updateRow(pick, next)} hideHeader />
+                      <Field label="Asset tag / serial (optional)" value={pick.tag ?? ''} onChangeText={(tag) => updateRow(pick, { ...pick, tag })} />
+                    </>
                   ) : null}
                 </View>
               );
@@ -646,6 +673,7 @@ export default function NewServiceJob() {
         </View>
       )) : null}
 
+      {tagWarnings.length ? <Banner tone="warn">{tagWarnings.join('\n')}</Banner> : null}
       {problems.length && types.length ? <Banner tone="warn">{problems.join('\n')}</Banner> : null}
       {error ? <Banner tone="error">Not saved: {error}</Banner> : null}
       {status === 'in_progress' ? (
@@ -656,7 +684,7 @@ export default function NewServiceJob() {
       ) : (
         <>
           <Body muted>
-            {status === 'new' ? 'The Service Job is assigned to you. ' : ''}A draft can be completed later (Edit plan); starting it needs the full plan. It uploads when there is a signal.
+            Save a draft to finish later, or complete the plan to start work. Changes sync when online.
           </Body>
           <Button title={status === 'draft' ? 'Save draft' : 'Save as draft'} variant="secondary" onPress={() => save(false)} busy={saving} disabled={draftProblems.length > 0} />
           <Button title="Save & start" onPress={() => save(true)} busy={saving} disabled={startProblems.length > 0} />

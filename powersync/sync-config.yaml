@@ -7,6 +7,11 @@ config:
   edition: 3
 
 streams:
+  private_places:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM recent_places WHERE user_id = auth.user_id()
+
   reference_data:
     auto_subscribe: true
     queries:

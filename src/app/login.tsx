@@ -1,6 +1,7 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
 
+import { ServiceHero } from '@/ui/FieldKit';
 import { useAuth } from '@/lib/auth';
 import { Banner, Body, Button, Card, Field, Screen, Title } from '@/ui/components';
 
@@ -23,11 +24,27 @@ export default function Login() {
 
   return (
     <Screen>
-      <Card>
-        <Title>Titan Eye+ Chair Unit Service</Title>
-        <Body muted>Sign in once while online. After that the app works without a signal.</Body>
-        <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-        <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
+      <ServiceHero />
+      <Card style={{ gap: 18 }}>
+        <Title>Welcome back</Title>
+        <Body muted>Sign in to manage your service jobs. Once signed in, you can work offline.</Body>
+        <Field
+          label="Email address"
+          placeholder="you@company.com"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          autoComplete="email"
+        />
+        <Field
+          label="Password"
+          placeholder="Enter your password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoComplete="password"
+        />
         {error ? <Banner tone="error">{error}</Banner> : null}
         <Button title="Sign in" onPress={submit} busy={busy} disabled={!email || !password} />
       </Card>

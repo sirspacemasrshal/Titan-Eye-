@@ -2,12 +2,15 @@ import { PowerSyncContext } from '@powersync/react';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
 
+import '@/admin/webStyles';
 import { db } from '@/db/powersync';
 import { AuthProvider } from '@/lib/auth';
+import { navy } from '@/ui/FieldKit';
 import { colors } from '@/ui/theme';
 
 const screenOptions = {
-  headerStyle: { backgroundColor: colors.primary },
+  headerStyle: { backgroundColor: Platform.OS === 'web' ? colors.primary : navy },
+  headerShadowVisible: false,
   headerTintColor: colors.primaryText,
   headerTitleStyle: { fontWeight: '700' as const },
   contentStyle: { backgroundColor: colors.bg },
@@ -20,7 +23,7 @@ export default function RootLayout() {
       <AuthProvider>
         <Stack screenOptions={screenOptions}>
           <Stack.Screen name="admin" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ title: 'Sign in' }} />
+          <Stack.Screen name="login" options={{ title: 'Sign in', headerShown: false }} />
         </Stack>
       </AuthProvider>
     );
@@ -42,7 +45,7 @@ export default function RootLayout() {
           <Stack.Screen name="job/[id]/complete" options={{ title: 'Review & complete' }} />
           <Stack.Screen name="job/[id]/documents" options={{ title: 'Receiving slips' }} />
           <Stack.Screen name="job/[id]/route" options={{ title: 'Route' }} />
-          <Stack.Screen name="history/index" options={{ title: 'Previous Service Jobs' }} />
+          <Stack.Screen name="history/index" options={{ title: 'Service History' }} />
           <Stack.Screen name="history/[id]" options={{ title: 'Service Job record' }} />
           <Stack.Screen name="admin" options={{ headerShown: false }} />
         </Stack>

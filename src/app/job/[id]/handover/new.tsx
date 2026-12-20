@@ -1,5 +1,6 @@
 import { useQuery } from '@powersync/react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Text, TextInput } from 'react-native';
 
@@ -8,7 +9,7 @@ import { type JobChairUnitRow, type JobItemRow, type LocationRow, useJob, useJob
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
 import { Banner, Body, Button, Card, Choice, Field, Label, Screen, styles } from '@/ui/components';
-import { type Condition, conditionLabel, conditionOptions, handlingLabel, type Party, partyLabel } from '@/ui/labels';
+import { type Condition, parseServiceTypes, precedes, conditionLabel, conditionOptions, handlingLabel, type Party, partyLabel } from '@/ui/labels';
 import { colors } from '@/ui/theme';
 
 type Preset = 'collect' | 'leave' | 'deliver' | 'storage';
@@ -179,7 +180,21 @@ export default function NewHandover() {
   // attached as documents (next screen).
   const save = async () => {
     const chosen = Object.values(lines);
+    const order = parseServiceTypes(job.service_types);
+    const pending = chosen.flatMap(line => {
+      if (line.type === 'component' || !order.includes('transportation')) return [];
+      const unit = line.chairUnitId ? units.find(u=>u.chair_unit_id===line.chairUnitId) : undefined;
+      const item = line.equipmentId ? items.find(i=>i.equipment_id===line.equipmentId) : undefined;
+      const asset = unit ?? item;
+      if (!asset || asset.origin_id === asset.destination_id || item?.category==='lab_fitting') return [];
+      if (order.includes('dismantling') && precedes(order,'dismantling','transportation') &&
+          unit?.work !== 'install' && !asset.dismantled_at) return [line.label+': record dismantling first.'];
+      if (precedes(order,'installation','transportation') && unit?.work !== 'dismantle' &&
+          (!item || item.handling==='transport' || item.handling==='install') && !asset.installed_at) return [line.label+': record installation first.'];
+      return [];
+    });
     const problems = [
+      ...pending,
       !fromId && 'Choose where the items are handed over from.',
       !toId && 'Choose where the receiver will hold the items.',
       !giverName.trim() && 'Enter the name of the person handing over.',
@@ -220,19 +235,24 @@ export default function NewHandover() {
     }
   };
 
-  const locationOptions = locations.map((l) => ({ value: l.id, label: l.name }));
+  const locationOptions = locations
+    .filter(l => l.type !== 'company_office' && !['munirka godown', 'company place'].includes(l.name.trim().toLowerCase()))
+    .map(l => ({ value: l.id, label: l.name }));
   const partyOptions = (Object.keys(partyLabel) as Party[]).map((p) => ({ value: p, label: partyLabel[p] }));
   const componentLines = Object.values(lines).filter((l) => l.type === 'component');
 
   return (
     <Screen>
       <Label>Type of handover</Label>
-      <Choice options={presetOptions} value={preset} onChange={applyPreset} />
+      <Choice options={presetOptions.filter(p => p.value !== 'storage' ||
+        [...units,...items].some(a => a.handling === 'company_storage'))} value={preset} onChange={applyPreset} />
 
       <Card>
         <Label>From (where the giver had the items)</Label>
+        {fromId && !locationOptions.some(l => l.value === fromId) ? <Body>{locations.find(l => l.id === fromId)?.name}</Body> : null}
         <Choice options={locationOptions} value={fromId} onChange={setFromId} />
         <Label>To (where the receiver will hold them)</Label>
+        {toId && !locationOptions.some(l => l.value === toId) ? <Body>{locations.find(l => l.id === toId)?.name}</Body> : null}
         <Choice options={locationOptions} value={toId} onChange={(v) => { setToId(v); if (preset === 'deliver') setLines(buildLines('deliver', v)); }} />
       </Card>
 

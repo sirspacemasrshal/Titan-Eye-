@@ -1,0 +1,23 @@
+// Field-friendly: high contrast, large touch targets (used outdoors / in stores).
+export const colors = {
+  bg: '#F4F6F8',
+  card: '#ffffff',
+  text: '#14202B',
+  muted: '#000000',
+  border: '#000000',
+  primary: '#2faee4',
+  primaryText: '#FFFFFF',
+  present: '#1E7B34',
+  missing: '#B3261E',
+  damaged: '#B26A00',
+  notAvailable: '#5B6B79',
+  warnBg: '#FFF4E0',
+  errorBg: '#FDECEA',
+  okBg: '#E7F5EA',
+};
+
+export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
+
+export const radius = 22;
+
+export const touch = 48; // minimum touch target (dp)

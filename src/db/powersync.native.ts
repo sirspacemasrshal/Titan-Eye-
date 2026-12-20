@@ -70,6 +70,10 @@ async function applyToSupabase(op: CrudEntry) {
 let batchUploads = true;
 
 async function applyTransaction(crud: CrudEntry[]) {
+  // Recents are independent single-row writes, protected by owner-only RLS.
+  if (crud.length === 1 && crud[0].table === 'recent_places') {
+    return applyToSupabase(crud[0]);
+  }
   if (batchUploads) {
     const { error } = await supabase.rpc('apply_changes', {
       p_ops: crud.map((op) => ({ op: op.op, type: op.table, id: op.id, data: op.opData ?? null })),

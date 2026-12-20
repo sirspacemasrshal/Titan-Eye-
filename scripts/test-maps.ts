@@ -1,3 +1,4 @@
+import { registration, searchStores } from '../src/maps/assignedStore';
 // Route stop rules and the maps provider, with Google responses mocked (no
 // network, no key, no billing). Usage: npx tsx scripts/test-maps.ts
 import {
@@ -13,6 +14,21 @@ const check = (ok: boolean, label: string, extra?: unknown) => {
   console.log(`${ok ? 'ok    ' : 'FAIL  '} ${label}${ok || extra === undefined ? '' : ` — ${JSON.stringify(extra)}`}`);
   if (!ok) failures++;
 };
+
+const branch = {
+  placeId: 'sample', name: 'Titan Eye+ at VR Mall', address: 'Mall, street, landmark', latitude: 13, longitude: 80,
+  addressComponents: [
+    { longText: 'Anna Nagar', types: ['sublocality_level_1'] },
+    { longText: 'Chennai', types: ['administrative_area_level_3'] },
+    { longText: '600040', types: ['postal_code'] },
+  ],
+};
+const fields = registration('sample', branch);
+check(fields?.p_area === 'Anna Nagar' && fields.p_district === 'Chennai' && fields.p_pin === '600040', 'Structured store address excludes landmarks');
+check(!registration('sample', { ...branch, addressComponents: [] }), 'Incomplete store details rejected');
+check(!registration('sample', { ...branch, name: 'Other shop' }), 'Unrelated store rejected');
+check(!registration('different', branch), 'Place ID must match selected suggestion');
+
 
 const place = (id: string, type = 'titan_store', lat: number | null = 28.6) => ({
   locationId: id, isNew: false, type, name: id, address: null, latitude: lat, longitude: lat == null ? null : 77.2,
@@ -44,7 +60,7 @@ async function main() {
   check(defaultAllocation(route).pickupKey === 'a' && defaultAllocation(route).dropKey === 'b', 'Default: first pickup, then the next drop');
   check(allocationProblem(route, { pickupKey: 'a', dropKey: 'c' }, true) === null, 'Pick up at 1, drop at 3 is fine');
   check(!!allocationProblem(route, { pickupKey: 'c', dropKey: 'b' }, true)?.includes('Drop stop'), 'Nothing is picked up at a Drop stop');
-  check(!!allocationProblem(moved, { pickupKey: 'b', dropKey: 'c' }, true)?.includes('before'), 'A drop cannot come before its pickup');
+  check(!!allocationProblem([...moved.slice(0,2),route[1],stop('d','drop','Site2')], { pickupKey: 'b', dropKey: 'c' }, true)?.includes('before'), 'A drop cannot come before its pickup');
   check(allocationProblem(route, { pickupKey: null, dropKey: null }, false) === null, 'Not transported is fine when allowed');
   check(!!allocationProblem(route, { pickupKey: null, dropKey: null }, true), 'Not transported is refused when it must travel');
   const pruned = pruneAllocation(removeStop(route, 'c'), { pickupKey: 'a', dropKey: 'c' });
@@ -86,6 +102,19 @@ async function main() {
   check(formatDistance(25300) === '25 km' && formatDistance(950) === '950 m' && formatDuration(3120) === '52 min' && formatDuration(4000) === '1 h 7 min',
     'Distance and time are shown plainly');
 
+  const storeCalls: string[] = [];
+  __setHttpForTests((async (url: string) => {
+    storeCalls.push(url);
+    const addressComponents = [{ types: ['country'], longText: 'India' }];
+    return Response.json(url.endsWith('searchText') ? { places: [
+      { id: 'kundli', displayName: { text: 'Titan Eye+ at Sonipat, Kundli' }, addressComponents },
+      { id: 'other', displayName: { text: 'Titan World' }, addressComponents },
+    ] } : {});
+  }) as typeof fetch);
+  const matches = await searchStores('Titan Eye+ Kundli', 'tok');
+  check(matches.length === 1 && matches[0].placeId === 'kundli', 'Missing autocomplete branch recovered by text search');
+  await searchStores('Titan Eye+', 'tok');
+  check(storeCalls.length === 3, 'Brand-only input requests suggestions');
   __setHttpForTests((async () => { throw new TypeError('Network request failed'); }) as typeof fetch);
   let reason = '';
   try { await searchPlaces('Saket', 'tok'); } catch (e) { reason = e instanceof MapsError ? e.reason : 'other'; }

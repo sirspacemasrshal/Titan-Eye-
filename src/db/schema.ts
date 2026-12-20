@@ -6,10 +6,12 @@ import { column, Schema, Table } from '@powersync/common';
 const t = column.text;
 const audit = { created_at: t, updated_at: t, deleted_at: t };
 
+const recent_places = new Table({ user_id: t, place: t, selected_at: t });
+
 const profiles = new Table({ role: t, full_name: t, phone: t, ...audit });
 
 const locations = new Table({
-  type: t, name: t, store_code: t, city: t, address: t, contact_name: t, contact_phone: t,
+  area: t, district: t, pin_code: t, type: t, name: t, store_code: t, city: t, address: t, contact_name: t, contact_phone: t,
   latitude: column.real, longitude: column.real, place_id: t, coords_source: t, created_by: t, ...audit,
 });
 
@@ -125,7 +127,7 @@ const upload_errors = new Table({
 }, { localOnly: true });
 
 export const AppSchema = new Schema({
-  profiles, locations, component_catalog, equipment_catalog, catalog_accessories,
+  recent_places, profiles, locations, component_catalog, equipment_catalog, catalog_accessories,
   chair_units, equipment, assignments, assignment_technicians, assignment_chair_units,
   component_checks, assignment_items, item_accessory_checks, handovers, handover_lines, photos,
   service_documents, signed_copies, assignment_stops, handover_documents, assignment_engineer_changes, pending_files, upload_errors,

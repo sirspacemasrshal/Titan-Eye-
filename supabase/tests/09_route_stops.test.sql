@@ -28,8 +28,8 @@ select lives_ok(
              28.5245, 77.2066, 'test-place-saket', 'google') $$,
   'Engineer saves a place found by address search');
 select throws_ok(
-  $$ insert into locations (type, name) values ('titan_store', 'Fake store') $$,
-  '42501', null, 'Engineer cannot add a Titan Eye+ store');
+  $$ insert into locations (type, name, store_code) values ('titan_store', 'Fake store', 'ADMIN-ONLY') $$,
+  '42501', null, 'Engineer cannot set a managed store code');
 select throws_ok(
   $$ insert into locations (type, name, place_id) values ('other', 'Same place again', 'test-place-saket') $$,
   '23505', null, 'The same Google place is saved only once');
@@ -109,7 +109,7 @@ select throws_ok(
      where assignment_id = '0000000e-0000-4000-8000-0000000009a1' and seq in (1, 3) $$,
   '23514', null, 'Reordering cannot put a drop before its pickup');
 select lives_ok(
-  $$ update assignment_stops set seq = case seq when 2 then 3 else 2 end
+  $$ update assignment_stops set seq = case seq when 2 then 3 else 2 end, stop_type = 'drop'
      where assignment_id = '0000000e-0000-4000-8000-0000000009a1' and seq in (2, 3) $$,
   'Admin swaps stops 2 and 3 in one save');
 select lives_ok(

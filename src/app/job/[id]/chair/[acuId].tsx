@@ -7,7 +7,7 @@ import { type ComponentCheckRow, installBlocker, useComponentChecklist, useDeliv
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
 import { Banner, Body, Button, Card, Choice, Label, Screen, styles, Title } from '@/ui/components';
-import { type Condition, conditionOptions, handlingLabel, phaseLabel, workLabel } from '@/ui/labels';
+import { type Condition, conditionOptions, handlingLabel, parseServiceTypes, precedes, phaseLabel, workLabel } from '@/ui/labels';
 import { PhotoStrip } from '@/ui/PhotoStrip';
 import { colors, space } from '@/ui/theme';
 
@@ -20,8 +20,10 @@ export default function ChairUnitScreen() {
   const { data: units } = useJobChairUnits(id);
   const unit = units.find((u) => u.id === acuId);
 
+  const types = parseServiceTypes(job?.service_types);
+  const installFirst = precedes(types,'installation','dismantling');
   const phases: Phase[] = !unit ? [] : unit.work === 'install' ? ['before_installation']
-    : unit.work === 'dismantle' ? ['after_dismantling'] : ['after_dismantling', 'before_installation'];
+    : unit.work === 'dismantle' ? ['after_dismantling'] : installFirst ? ['before_installation','after_dismantling'] : ['after_dismantling', 'before_installation'];
   const [chosenPhase, setPhase] = useState<Phase | null>(null);
   const phase: Phase = chosenPhase && phases.includes(chosenPhase) ? chosenPhase : phases[0] ?? 'after_dismantling';
 
@@ -31,12 +33,15 @@ export default function ChairUnitScreen() {
 
   if (!unit || !job) return <Screen><Body muted>Loading…</Body></Screen>;
 
-  // Execution order: installation only after dismantling (and delivery, if moved).
+  const waitForInstall = installFirst && unit.work === 'both' && !unit.installed_at;
+  const waitForTransport = precedes(types,'transportation','dismantling') && unit.origin_id !== unit.destination_id &&
+    !deliveries.some(d=>d.asset_id===unit.chair_unit_id && d.to_location_id===unit.destination_id);
+  const dismantleBlocked = waitForInstall ? 'Record installation first.' : waitForTransport ? 'Record delivery first.' : null;
   const blocked = unit.work === 'dismantle' ? null : installBlocker({
-    needsDismantling: unit.work === 'both', dismantledAt: unit.dismantled_at,
+    transportFirst: precedes(types,'transportation','installation'), needsDismantling: unit.work === 'both' && !installFirst, dismantledAt: unit.dismantled_at,
     originId: unit.origin_id, destinationId: unit.destination_id, assetId: unit.chair_unit_id, deliveries,
   });
-  const phaseEditable = editable && !(phase === 'before_installation' && blocked);
+  const phaseEditable = editable && !(phase === 'before_installation' ? blocked : dismantleBlocked);
 
   const setCondition = async (row: ComponentCheckRow, condition: Condition) => {
     if (row.check_id) {
@@ -93,7 +98,7 @@ export default function ChairUnitScreen() {
         {unit.work !== 'install' ? (
           unit.dismantled_at
             ? <Body>✅ Dismantled {new Date(unit.dismantled_at).toLocaleString()}</Body>
-            : editable ? <Button title="Mark dismantled" onPress={() => stamp('dismantled_at', 'dismantled')} /> : null
+            : editable && dismantleBlocked ? <Banner tone="warn">{dismantleBlocked}</Banner> : editable ? <Button title="Mark dismantled" onPress={() => stamp('dismantled_at', 'dismantled')} /> : null
         ) : null}
         {unit.work !== 'dismantle' ? (
           unit.installed_at

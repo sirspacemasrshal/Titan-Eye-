@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.1.1",
+    "@noble/hashes": "1.8.2",
     "@op-engineering/op-sqlite": "^18.2.5",
     "@powersync/common": "^2.5.1",
     "@powersync/react": "^2.3.1",
@@ -72,6 +73,7 @@
     "phone:watch": "scripts/phone-ports-watch.sh",
     "test:admin": "tsx --env-file=.env scripts/smoke-admin.ts",
     "test:slips": "tsx scripts/test-slips.ts",
+    "test:workflow": "tsx scripts/test-workflow.ts",
     "test:maps": "tsx scripts/test-maps.ts"
   },
   "private": true

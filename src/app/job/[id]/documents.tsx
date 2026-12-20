@@ -5,22 +5,26 @@
 import { useQuery } from '@powersync/react';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, Image, ScrollView, Text, View } from 'react-native';
 
+import { branchLabel, isTitanStore } from '@/maps/assignedStore';
+import { newSessionToken, placeDetails } from '@/maps/provider';
 import { db } from '@/db/powersync';
 import { useJob } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
 import { compressPhoto, downloadToLocal, localUri, processUploads, saveFile, saveImage } from '@/lib/files';
 import { newId, nowIso } from '@/lib/ids';
 import {
-  assignSlipNumbers, buildSlips, renderSlipHtml,
+  assignSlipNumbers, buildSlips, hasStoreLabel, renderSlipHtml, slipFontSize,
   type Delivery, type Slip, type SlipItem, type SlipLocation, type SlipUnit,
 } from '@/slips/build';
-import { Banner, Body, Button, Card, Field, Label, Row, Screen, styles, Title } from '@/ui/components';
+import { Banner, Body, Button, Card, Field, Label, Row, Screen, styles } from '@/ui/components';
+import { Glyph, kit } from '@/ui/FieldKit';
 import { documentStatusLabel } from '@/ui/labels';
 import { takePhoto } from '@/ui/PhotoStrip';
 import { colors, space } from '@/ui/theme';
@@ -49,7 +53,7 @@ export default function Documents() {
     `SELECT a.started_at, a.store_location_id, p.full_name AS engineer_name
      FROM assignments a LEFT JOIN profiles p ON p.id = a.service_engineer_id WHERE a.id = ?`, [id]);
   const { data: locations } = useQuery<SlipLocation>(
-    'SELECT id, type, name, store_code, address, city FROM locations');
+    'SELECT id, type, name, store_code, address, city, place_id FROM locations');
   const { data: units } = useQuery<UnitQ>(
     `SELECT acu.id, acu.chair_unit_id, acu.slip_no, cu.titan_ref_id, cu.unit_type, cu.brand, cu.brand_other, cu.model,
             acu.origin_location_id, acu.destination_location_id, acu.dismantled_at, acu.installed_at
@@ -102,35 +106,54 @@ export default function Documents() {
     assetId: (d.line_type === 'chair_unit' ? d.chair_unit_id : d.equipment_id)!,
     fromLocationId: d.from_location_id, toLocationId: d.to_location_id, at: d.handed_over_at, handoverId: d.handover_id,
   }));
-  const { slips } = buildSlips({
+  const input = {
     assignmentDate: job.scheduled_date ?? jobExtra[0].started_at ?? nowIso(),
+    assignedStoreId: storeId,
     locations: Object.fromEntries(locations.map((l) => [l.id, l])),
     units: slipUnits.map(withNo), items: slipItems.map(withNo), deliveries: slipDeliveries,
     stopNo: stopRows.length ? Object.fromEntries(stopRows.map((r) => [r.location_id, r.seq])) : undefined,
-  });
+  };
+  const { slips } = buildSlips(input);
 
-  const saveNumbers = async () => {
+  const prepareSlip = async (slip: Slip) => {
+    // Older Google stops may have only the provider's full title. Never overwrite the assigned store.
+    const places = { ...input.locations };
+    const ids = new Set<string>();
+    for (const row of [...input.units, ...input.items]) {
+      if (row.slipNo != null && slip.slipNos.includes(row.slipNo)) {
+        ids.add(row.originId);
+        ids.add(row.destinationId);
+      }
+    }
+    await Promise.all([...ids].map(async key => {
+      const loc = places[key];
+      if (key === storeId || !loc?.place_id || !isTitanStore(loc.name) || hasStoreLabel(loc.name)) return;
+      try {
+        const detail = await placeDetails(loc.place_id, newSessionToken(), true);
+        const name = detail.placeId === loc.place_id && branchLabel(detail);
+        if (name) places[key] = { ...loc, name };
+      } catch {
+        // Offline: retain the recorded location instead of guessing an area or PIN.
+      }
+    }));
     await db.writeTransaction(async (tx) => {
       for (const [rowId, no] of provisional) {
         const table = units.some((u) => u.id === rowId) ? 'assignment_chair_units' : 'assignment_items';
         await tx.execute(`UPDATE ${table} SET slip_no = ? WHERE id = ? AND slip_no IS NULL`, [no, rowId]);
       }
     });
+    return buildSlips({ ...input, locations: places }).slips.find(s => s.key === slip.key) ?? slip;
   };
 
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Receiving slips' }} />
-      <Body muted>
-        One slip per pickup stop and one per drop stop, made from what is recorded in this job. Record the
-        checklists and handovers first. Sharing a slip does not record delivery — handovers do.
-      </Body>
       {slips.length === 0 ? <Card><Body muted>Nothing to put on a slip yet.</Body></Card> : null}
       {slips.map((slip) => (
         <SlipCard
           key={slip.key} slip={slip} assignmentId={id} canDocument={canDocument}
           docs={docs.filter((d) => `${d.kind}:${d.location_id}` === slip.key)}
-          copies={copies} pending={pending} beforeGenerate={saveNumbers} engineer={jobExtra[0].engineer_name}
+          copies={copies} pending={pending} beforeGenerate={prepareSlip} engineer={jobExtra[0].engineer_name}
         />
       ))}
     </Screen>
@@ -146,7 +169,7 @@ function uploadState(path: string, pending: PendingQ[]): { text: string; tone: '
 
 function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, beforeGenerate, engineer }: {
   slip: Slip; assignmentId: string; canDocument: boolean; docs: DocQ[]; copies: CopyQ[]; pending: PendingQ[];
-  beforeGenerate: () => Promise<void>; engineer: string | null;
+  beforeGenerate: (slip: Slip) => Promise<Slip>; engineer: string | null;
 }) {
   const { userId } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -154,12 +177,25 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, befo
   const [notes, setNotes] = useState('');
   const [latest, ...older] = docs;
   const empty = slip.slipNos.length === 0;
+  const [heading, ...location] = slip.title.split(' — ');
 
   const generate = async () => {
     setBusy(true);
     try {
-      await beforeGenerate();
-      const { uri } = await Print.printToFileAsync({ html: renderSlipHtml(slip, notes, engineer), width: 595, height: 842 });
+      const prepared = await beforeGenerate(slip);
+      let pt = slipFontSize(prepared, notes, engineer);
+      const print = (size: number) => Print.printToFileAsync({
+        html: renderSlipHtml(prepared, notes, engineer, size), width: 595, height: 842,
+      });
+      let pdf = await print(pt);
+      while (pdf.numberOfPages > 1 && pt > 8) {
+        pt = Math.max(8, pt - 1.5);
+        const smaller = await print(pt);
+        const previous = new File(pdf.uri);
+        if (previous.exists && smaller.uri !== pdf.uri) previous.delete();
+        pdf = smaller;
+      }
+      const { uri } = pdf;
       const docId = newId();
       const path = await saveFile('documents', `${assignmentId}/${docId}/${slip.kind}-slip.pdf`, uri, 'application/pdf');
       const now = nowIso();
@@ -178,7 +214,13 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, befo
 
   return (
     <Card>
-      <Title>{slip.title}</Title>
+      <View style={kit.inline}>
+        <View style={kit.iconBox}><Glyph name="document" size={22} /></View>
+        <View style={{ flex: 1 }}>
+          <Label>{heading}</Label>
+          <Text style={styles.navTitle}>{location.join(' — ')}</Text>
+        </View>
+      </View>
       {slip.warnings.map((w) => <Banner key={w} tone="warn">{w}</Banner>)}
       {!empty ? <Body muted>S. No. {slip.slipNos.join(', ')}</Body> : null}
       {latest ? (
@@ -186,10 +228,11 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, pending, befo
           assignmentId={assignmentId} canDocument={canDocument} />
       ) : null}
       {canDocument && !empty ? (
-        <Field label="Additional Notes (optional, printed on this slip)" value={notes} onChangeText={setNotes} multiline />
+        <Field label="Notes to print (optional)" value={notes} onChangeText={setNotes} multiline />
       ) : null}
+      {latest && canDocument && !empty ? <Body muted>Previous versions are kept.</Body> : null}
       {canDocument && !empty ? (
-        <Button title={latest ? 'Generate again (new version; the old one is kept)' : 'Generate PDF'}
+        <Button title={latest ? 'Generate new version' : 'Generate PDF'}
           variant={latest ? 'secondary' : 'primary'} busy={busy} onPress={() => void generate()} />
       ) : null}
       {older.length ? (

@@ -1,17 +1,17 @@
-// Create / edit an assignment (management). Plain UI on purpose: it will be
-// restyled later. All business rules mirror the database triggers so a save
-// is not rejected half-way.
+// Create or edit a job. Validation mirrors the database triggers.
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { newId } from '@/lib/ids';
+import { StorePicker } from '@/ui/StorePicker';
+import { visiblePlace } from '@/maps/locationIdentity';
 import { AllocationPicker } from '@/maps/AllocationPicker';
 import {
-  type Allocation, allocationProblem, defaultAllocation, draftsFromRows, newStop, type StopDraft, stopProblems,
+  type Allocation, allocationProblem, defaultAllocation, endpoints, draftsFromRows, newStop, type StopDraft, stopProblems,
 } from '@/maps/stops';
 import { StopsEditor } from '@/maps/StopsEditor';
 import { Banner, Body, Button, Card, Choice, Field, Label, Row, styles } from '@/ui/components';
-import { handlingLabel, type ServiceType, serviceTypeLabel, serviceTypeOrder, workLabel } from '@/ui/labels';
+import { handlingLabel, type ServiceType, operationButtons, serviceTypeLabel, toggleService, workLabel } from '@/ui/labels';
 import { colors, space } from '@/ui/theme';
 import type {
   AssignmentDraft, AssignmentRecord, Handling, ItemDraft, NewChairUnit, NewEquipment, ReferenceData, UnitDraft, Work,
@@ -32,7 +32,9 @@ type Props = {
 };
 
 export function AssignmentForm({ refData, existing, onSave }: Props) {
-  const { locations, units, engineers, catalog, equipment, custody } = refData;
+  const { units, engineers, catalog, equipment, custody } = refData;
+  const [addedStores, setAddedStores] = useState<typeof refData.locations>([]);
+  const locations = [...addedStores, ...refData.locations.filter(l => !addedStores.some(row => row.id === l.id))];
   const stores = locations.filter((l) => l.type === 'titan_store');
   const office = locations.find((l) => l.type === 'company_office');
   const locName = (id: string | null | undefined) => locations.find((l) => l.id === id)?.name ?? '—';
@@ -64,7 +66,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
     })) ?? [],
   );
   const [stops, setStops] = useState<StopDraft[]>(() => (existing?.stops.length
-    ? draftsFromRows(existing.stops, locations)
+    ? endpoints(draftsFromRows(existing.stops, locations))
     : [newStop(newId(), 'pickup'), newStop(newId(), 'drop')]));
   const [newEquipment, setNewEquipment] = useState<NewEquipment[]>([]);
   const [newUnits, setNewUnits] = useState<NewChairUnit[]>([]);
@@ -98,20 +100,32 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
 
   // ---------------- Route stops ----------------
   const T = serviceTypes.includes('transportation');
-  const stopPlaces = locations.filter((l) => l.type !== 'company_vehicle');
+  const stopPlaces = locations.filter(visiblePlace);
   const placeOf = (key: string | null) => stops.find((st) => st.key === key)?.place ?? null;
   const placeName = (id: string) => locName(id) !== '—' ? locName(id) : stops.find((st) => st.place?.locationId === id)?.place?.name ?? '—';
   // Rows that travel (and so are allocated to stops when the job has Transportation).
+  // An installation at the original store stays on-site when that store changes.
+  const onsiteInstall = (d: UnitDraft | ItemDraft) =>
+    !d.pickupStopId && !d.dropStopId && d.originId === d.destinationId &&
+    (d.originId === storeId || d.originId === existing?.assignment.store_location_id);
   const unitTravels = (u: UnitDraft) => u.work === 'both'
     || (u.work === 'dismantle' && (u.handling === 'transport' || u.handling === 'company_storage'))
-    || (u.work === 'install' && u.originId !== storeId);
+    || (u.work === 'install' && !onsiteInstall(u));
   const itemTravels = (i: ItemDraft) => i.handling === 'transport' || i.handling === 'company_storage'
-    || (i.handling === 'install' && i.originId !== storeId);
+    || (i.handling === 'install' && !onsiteInstall(i));
   const alloc = (d: { pickupStopId: string | null; dropStopId: string | null }): Allocation =>
     ({ pickupKey: d.pickupStopId, dropKey: d.dropStopId });
   // Origin/destination follow the stops for travelling rows (as in the database).
   const effective = <D extends UnitDraft | ItemDraft>(d: D, travels: boolean): D => {
-    if (!T || !travels) return { ...d, pickupStopId: null, dropStopId: null };
+    if (!T || !travels) {
+      const oldStore = existing?.assignment.store_location_id;
+      const updated = { ...d, pickupStopId: null, dropStopId: null };
+      if (oldStore && storeId && oldStore !== storeId) {
+        if (d.originId === oldStore) updated.originId = storeId;
+        if (d.destinationId === oldStore) updated.destinationId = storeId;
+      }
+      return updated;
+    }
     const from = placeOf(d.pickupStopId), to = placeOf(d.dropStopId);
     return { ...d, originId: from?.locationId ?? d.originId, destinationId: to?.locationId ?? '' };
   };
@@ -133,7 +147,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   const addUnit = (chairUnitId: string) => {
     const atStore = unitLocation(chairUnitId) === storeId;
     const work: Work = atStore ? 'dismantle' : 'install';
-    const handling: Handling | null = atStore ? 'company_storage' : null;
+    const handling: Handling | null = atStore ? (T ? 'transport' : 'company_storage') : null;
     setUnitDrafts((prev) => [...prev, {
       rowId: newId(), chairUnitId, work, handling,
       originId: atStore ? storeId! : unitLocation(chairUnitId) ?? office?.id ?? storeId!,
@@ -146,7 +160,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
       if (u.rowId !== rowId) return u;
       const next = { ...u, ...patch };
       if (patch.work) {
-        next.handling = patch.work === 'dismantle' ? (u.handling ?? 'company_storage') : null;
+        next.handling = patch.work === 'dismantle' ? (u.handling ?? (T ? 'transport' : 'company_storage')) : null;
         next.originId = patch.work === 'install' ? (unitLocation(u.chairUnitId) ?? office?.id ?? storeId!) : storeId!;
       }
       const fixed = fixedDestination(next.handling, next.work);
@@ -195,7 +209,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   // ---------------- Validation + save ----------------
   const problems: string[] = [];
   if (serviceTypes.length === 0) problems.push('Choose at least one Service Category.');
-  if (!storeId) problems.push('Choose the Titan Eye+ store.');
+  if (!storeId) problems.push('Select an assigned store.');
   if (scheduledDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) problems.push('Scheduled date must look like 2026-12-31.');
   if (unitDrafts.length === 0 && itemDrafts.length === 0) problems.push('Add a Chair Unit or select at least one item.');
   if (T) problems.push(...stopProblems(stops));
@@ -204,7 +218,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
     if (!T || !travels) return null;
     const p = allocationProblem(stops, alloc(d), true);
     if (p) return p;
-    if (handling === 'company_storage' && dropType(d.destinationId) !== 'company_office') return 'company storage must be dropped at a company place (e.g. Munirka Godown)';
+    if (handling === 'company_storage' && dropType(d.destinationId) !== 'company_office') return 'company storage must be dropped at a company place';
     if (handling === 'transport' && dropType(d.destinationId) === 'company_office') return 'choose "Company storage" to drop it at a company place';
     if (installs && dropType(d.destinationId) === 'company_office') return 'it is installed, so it must be dropped at a store or site';
     return null;
@@ -247,31 +261,73 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
     }
   };
 
+  // One selected/selectable equipment record (Optical Items and Lab Fittings).
+  const itemCard = (e: { id: string; catalog_id: string; variant: string | null; label: string | null }, category: string) => {
+    const draft = itemDrafts.find((i) => i.equipmentId === e.id);
+    const at = draft?.originId ?? itemOrigin(e.id);
+    return (
+      <Card key={e.id} style={draft ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.navTitle}>{describe(e)}</Text>
+            {at !== storeId ? <Body muted>At: {locName(at)}</Body> : null}
+          </View>
+          <Button title={draft ? '✓ Selected' : 'Select'} variant={draft ? 'primary' : 'secondary'} onPress={() => toggleItem(e.id)} />
+        </Row>
+        {draft ? (
+          <>
+            <Choice options={itemHandlingOptions(category).filter(o => !T || o.value !== 'company_storage' || o.value === draft.handling)} value={draft.handling} onChange={(handling) => updateItem(e.id, { handling })} />
+            {T && itemTravels(draft) ? (
+              <AllocationPicker stops={stops} value={alloc(draft)}
+                onChange={(a) => updateItem(e.id, { pickupStopId: a.pickupKey, dropStopId: a.dropKey })} />
+            ) : draft.handling === 'transport' ? (
+              <>
+                <Label>Transport to</Label>
+                <Choice options={itemTargets(draft.originId).map((l) => ({ value: l.id, label: l.name }))} value={draft.destinationId}
+                  onChange={(destinationId) => updateItem(e.id, { destinationId })} />
+              </>
+            ) : <Body muted>Destination: {locName(draft.destinationId)}</Body>}
+            <Field label="Instructions (optional)" value={draft.instructions} onChangeText={(instructions) => updateItem(e.id, { instructions })} />
+          </>
+        ) : null}
+      </Card>
+    );
+  };
+
   return (
     <View style={{ gap: space.md }}>
       <Card>
-        <Label>Service Category (one or more, carried out in this order)</Label>
+        <Text style={styles.title}>Job details</Text>
+        <Label>Select services in the order they will be performed</Label>
         <View style={styles.choiceRow}>
-          {serviceTypeOrder.map((t, i) => {
+          {operationButtons(serviceTypes).map((t, i) => {
             const on = serviceTypes.includes(t);
             return (
-              <Button key={t} title={`${on ? '✓ ' : ''}${i + 1}. ${serviceTypeLabel[t]}`} variant={on ? 'primary' : 'secondary'}
-                onPress={() => setServiceTypes((prev) => serviceTypeOrder.filter((x) => (x === t ? !on : prev.includes(x))))} />
+              <Button key={t} title={`${on ? (i + 1) + '. ' : ''}${serviceTypeLabel[t]}`} variant={on ? 'primary' : 'secondary'}
+                onPress={() => setServiceTypes((prev) => toggleService(prev, t))} />
             );
           })}
         </View>
-        <Label>Store</Label>
-        {existing ? <Body>{locName(storeId)}</Body> : (
-          <Choice options={stores.map((s) => ({ value: s.id, label: `${s.name}${s.store_code ? ` (${s.store_code})` : ''}` }))}
-            value={storeId} onChange={(v) => { setStoreId(v); setUnitDrafts([]); setItemDrafts([]); }} />
-        )}
+        <Label>Assigned Store</Label>
+        <StorePicker stores={stores} value={storeId}
+          onChange={(v, selected) => {
+            if (selected) setAddedStores(prev => [...prev.filter(l => l.id !== selected.id), selected]);
+            setStoreId(v);
+            if (!existing) {
+              setUnitDrafts([]);
+              setItemDrafts([]);
+            }
+          }} />
         <Field label="Scheduled date (YYYY-MM-DD)" value={scheduledDate} onChangeText={setScheduledDate} placeholder="2026-12-31" />
         <Field label="Notes for the service engineers" value={notes} onChangeText={setNotes} multiline />
-        <Label>Assigned service engineer (responsible)</Label>
+        </Card>
+      <Card>
+        <Text style={styles.title}>Service team</Text>
+        <Label>Responsible engineer</Label>
         <Choice options={engineers.map((t) => ({ value: t.id, label: t.full_name }))} value={serviceEngineerId}
           onChange={(v) => { setServiceEngineerId(v); setTechnicianIds((prev) => prev.filter((x) => x !== v)); }} />
-        {!serviceEngineerId ? <Body muted>Not assigned yet — the job cannot be started until it is.</Body> : null}
-        <Label>Other engineers helping (optional)</Label>
+        {!serviceEngineerId ? <Body muted>Assign an engineer before starting the job.</Body> : null}
+        <Label>Additional engineers (optional)</Label>
         <View style={styles.choiceRow}>
           {engineers.filter((t) => t.id !== serviceEngineerId).map((t) => {
             const on = technicianIds.includes(t.id);
@@ -312,7 +368,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
                 {u.work === 'dismantle' ? (
                   <>
                     <Label>After dismantling</Label>
-                    <Choice options={handlingOptions} value={u.handling} onChange={(handling) => updateUnit(u.rowId, { handling })} />
+                    <Choice options={handlingOptions.filter(o => !T || o.value !== 'company_storage' || o.value === u.handling)} value={u.handling} onChange={(handling) => updateUnit(u.rowId, { handling })} />
                   </>
                 ) : null}
                 {T && unitTravels(u) ? (
@@ -381,35 +437,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
                       </Card>
                     );
                   }
-                  const draft = itemDrafts.find((i) => i.equipmentId === e.id);
-                  const at = draft?.originId ?? itemOrigin(e.id);
-                  return (
-                    <Card key={e.id} style={draft ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>
-                      <Row style={{ justifyContent: 'space-between' }}>
-                        <View style={{ flexShrink: 1 }}>
-                          <Text style={styles.navTitle}>{describe(e)}</Text>
-                          {at !== storeId ? <Body muted>At: {locName(at)}</Body> : null}
-                        </View>
-                        <Button title={draft ? '✓ Selected' : 'Select'} variant={draft ? 'primary' : 'secondary'} onPress={() => toggleItem(e.id)} />
-                      </Row>
-                      {draft ? (
-                        <>
-                          <Choice options={itemHandlingOptions(category)} value={draft.handling} onChange={(handling) => updateItem(e.id, { handling })} />
-                          {T && itemTravels(draft) ? (
-                            <AllocationPicker stops={stops} value={alloc(draft)}
-                              onChange={(a) => updateItem(e.id, { pickupStopId: a.pickupKey, dropStopId: a.dropKey })} />
-                          ) : draft.handling === 'transport' ? (
-                            <>
-                              <Label>Transport to</Label>
-                              <Choice options={itemTargets(draft.originId).map((l) => ({ value: l.id, label: l.name }))} value={draft.destinationId}
-                                onChange={(destinationId) => updateItem(e.id, { destinationId })} />
-                            </>
-                          ) : <Body muted>Destination: {locName(draft.destinationId)}</Body>}
-                          <Field label="Instructions (optional)" value={draft.instructions} onChangeText={(instructions) => updateItem(e.id, { instructions })} />
-                        </>
-                      ) : null}
-                    </Card>
-                  );
+                  return itemCard(e, category);
                 })}
                 <RegisterItem
                   catalog={catalog.filter((c) => c.category === category && !c.handled_separately)}
@@ -420,6 +448,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
           })}
           <Button title={showElsewhere ? 'Show only items at this store' : 'Also show items at other locations (second pickup)'}
             variant="secondary" onPress={() => setShowElsewhere((v) => !v)} />
+
           {phoropter && !junctionBox ? <Banner tone="warn">A Phoropter is selected without a Junction Box. A Phoropter always has one — select it too, or check on site.</Banner> : null}
         </>
       ) : null}

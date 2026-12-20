@@ -195,7 +195,7 @@ export async function saveAssignment(draft: AssignmentDraft, existing: Assignmen
     must(await supabase.from('locations').upsert({
       id: pl.locationId, type: 'other', name: pl.name, address: pl.address,
       latitude: pl.latitude, longitude: pl.longitude, place_id: pl.placeId, coords_source: pl.coordsSource,
-    }));
+    }, {ignoreDuplicates:true}));
   }
 
   for (const u of draft.newUnits) {

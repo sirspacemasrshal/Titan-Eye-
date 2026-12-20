@@ -1,7 +1,7 @@
 // Tests for the receiving-slip rules (src/slips/build.ts). No database needed.
 // Usage: npm run test:slips
 import {
-  assignSlipNumbers, buildSlips, renderSlipHtml, renderSlipText,
+  assignSlipNumbers, buildSlips, renderSlipHtml, renderSlipText, slipFontSize,
   type Delivery, type Slip, type SlipInput, type SlipItem, type SlipLocation, type SlipUnit,
 } from '../src/slips/build';
 
@@ -83,6 +83,11 @@ function deliveriesFor(units: SlipUnit[], list: SlipItem[], skip: string[] = [])
 
 const fx = numbered([unit], items);
 const input: SlipInput = { assignmentDate: T0, locations, units: fx.units, items: fx.items, deliveries: deliveriesFor(fx.units, fx.items) };
+const savedName = "Titan Eye+ Anna Nagar, Chennai - 600040";
+for (const id of ["P", "unrelated"]) {
+  const result = buildSlips({ ...input, assignedStoreId: id, locations: { ...locations, [id]: { ...P, id, name: savedName } } });
+  check(result.slips.every(s => text(s).includes(savedName) && renderSlipHtml(s).includes(savedName) && !text(s).includes("TEP ANNA")), "Saved assigned name in text and HTML for " + id);
+}
 const { slips } = buildSlips(input);
 const pickup = slips.find((s) => s.kind === 'pickup')!;
 const noida = slips.find((s) => s.key === 'drop:N')!;
@@ -140,10 +145,34 @@ console.log('— Installation recorded at Noida');
   check(same(tableNos(s, 'LAB FITTINGS RECEIVED'), labNoidaNos), 'Lab Fittings stay in their received section');
 }
 
+const clause = 'successfully installed in working condition.';
+check(slips.every(s => !text(s).includes(clause)), 'No working-condition statement without installation');
+for (const deliveries of [[], input.deliveries]) {
+  const items = fx.items.map(i => i.rowId === 'o2' ? { ...i, installedAt: T0 } : i);
+  const result = buildSlips({ ...input, items, deliveries }).slips;
+  const drop = result.find(s => s.key === 'drop:N')!;
+  check(renderSlipHtml(drop).includes(`(S. No. ${no('o2')}) was ${clause}`) &&
+    result.filter(s => s !== drop).every(s => !text(s).includes(clause)), 'Only installed serials at destination, independent of handover');
+}
+
 console.log('— Delivery not yet recorded');
 {
   const s = buildSlips({ ...input, deliveries: deliveriesFor(fx.units, fx.items, ['l9']) }).slips.find((x) => x.key === 'drop:M')!;
-  check(same(s.slipNos, [1]) && s.warnings.some((w) => w.includes('S. No. 15')), 'Undelivered item is left off the drop slip, with a warning');
+  check(same(s.slipNos, [1, 15]) && !s.warnings.length && !/handover/i.test(text(s) + renderSlipHtml(s)) && !s.handoverId,
+    'Partial handover includes all planned items without pending details');
+  const destination = 'Titan Eye+ Anna Nagar, Chennai - 600040';
+  const planned = buildSlips({ ...input, deliveries: [], assignedStoreId: 'P',
+    locations: { ...locations, N: { ...N, type: 'other', name: destination } } }).slips;
+  const drop = planned.find(row => row.key === 'drop:N')!;
+  check(same(drop.slipNos, noida.slipNos) && drop.date === pickup.date && drop.handoverId === null,
+    'Drop PDF is available before any handover and uses job date');
+  check(!/have been delivered|RECEIVED/.test(text(drop)) && !/handover/i.test(text(drop) + renderSlipHtml(drop)),
+    'Planned slip omits handover details and makes no delivery claim');
+  check(planned.filter(row => row.key !== 'drop:M').every(row =>
+    renderSlipHtml(row).includes(destination) && !text(row).includes('Sector 18 Market')),
+    'Pickup and drop print the same concise destination');
+  check(slipFontSize(drop) > slipFontSize(drop, 'Long notes '.repeat(250)) && slipFontSize(drop, 'x'.repeat(5000)) === 8,
+    'Font shrinks for long slips with an eight point floor');
 }
 
 console.log('— Dismantle only (everything stays at the store)');
@@ -153,6 +182,7 @@ console.log('— Dismantle only (everything stays at the store)');
   const r = buildSlips({ assignmentDate: T0, locations, units: [u], items: list, deliveries: [] }).slips;
   check(r.length === 1 && r[0].kind === 'service', 'One service slip, no pickup or drop slip', r.map((s) => s.key));
   check(text(r[0]).includes('DISMANTLED from TEP RAJOURI GARDEN'), 'Wording: DISMANTLED from');
+  check(r[0].title.startsWith('Dismantling slip'), 'Dismantling alone keeps its title');
   check(!/TRANSPORT/i.test(text(r[0])), 'No transportation clause when nothing is transported');
   check(!r[0].slipNos.includes(3), 'Lab Fitting that stays is not on the slip');
 }
@@ -161,6 +191,7 @@ console.log('— Installation only');
 {
   const u = { ...unit, slipNo: 1, originId: 'P', destinationId: 'P', dismantledAt: null, installedAt: T0 };
   const r = buildSlips({ assignmentDate: T0, locations, units: [u], items: [], deliveries: [] }).slips;
+  check(renderSlipHtml(r[0]).includes(clause), 'Installation PDF includes working condition');
   check(r.length === 1 && r[0].kind === 'service' && text(r[0]).includes('INSTALLED at TEP RAJOURI GARDEN') && !/DISMANTLED/.test(text(r[0])),
     'Service slip with INSTALLED at, no pickup slip invented', r.map((s) => text(s)));
 }
@@ -169,6 +200,7 @@ console.log('— Dismantle and re-install at the same store');
 {
   const u = { ...unit, slipNo: 1, destinationId: 'P', installedAt: T0 };
   const r = buildSlips({ assignmentDate: T0, locations, units: [u], items: [], deliveries: [] }).slips;
+  check(text(r[0]).includes(clause), 'Combined service includes installation clause');
   check(r.length === 1 && text(r[0]).includes('DISMANTLED AND INSTALLED at TEP RAJOURI GARDEN'), 'Wording: DISMANTLED AND INSTALLED at');
 }
 
@@ -208,7 +240,7 @@ console.log('— Lab Fittings only');
 console.log('— Additional Notes and slip titles');
 {
   const t = renderSlipText(pickup, 'Base plate cracked before pickup.\nCustomer informed.');
-  check(t.includes('ADDITIONAL NOTES\nBase plate cracked before pickup.\nCustomer informed.\nFOR TITAN EYE PLUS'), 'Notes are printed just above FOR TITAN EYE PLUS', t.slice(-120));
+  check(t.includes('ADDITIONAL NOTES\nBase plate cracked before pickup.\nCustomer informed.\n\n\n\n\nFOR TITAN EYE PLUS'), 'Notes are printed just above FOR TITAN EYE PLUS', t.slice(-120));
   check(!renderSlipText(pickup, '   ').includes('ADDITIONAL NOTES'), 'No notes section when notes are empty');
   const html = renderSlipHtml(pickup, '<b>x</b>');
   check(html.includes('&lt;b&gt;x&lt;/b&gt;') && html.trim().endsWith('<p class="sign">FOR TITAN EYE PLUS</p>\n</body></html>'), 'HTML notes are escaped and the slip still ends with FOR TITAN EYE PLUS');
@@ -234,7 +266,7 @@ console.log('— Missing address');
 console.log('— Service Engineer, notes on every slip kind, pickup handover link');
 {
   const withEngineer = renderSlipText(pickup, null, 'Ravi Kumar');
-  check(withEngineer.endsWith('Service Engineer: Ravi Kumar\nFOR TITAN EYE PLUS'), 'The service engineer is printed above FOR TITAN EYE PLUS', withEngineer.slice(-80));
+  check(withEngineer.endsWith('Service Engineer: Ravi Kumar\n\n\n\n\nFOR TITAN EYE PLUS'), 'The service engineer is printed above FOR TITAN EYE PLUS', withEngineer.slice(-80));
   check(!renderSlipText(pickup, null, '  ').includes('Service Engineer'), 'No engineer line when the name is missing');
   const html = renderSlipHtml(pickup, null, '<Ravi>');
   check(html.includes('Service Engineer: &lt;Ravi&gt;') && html.trim().endsWith('<p class="sign">FOR TITAN EYE PLUS</p>\n</body></html>'), 'HTML engineer name is escaped');
@@ -243,7 +275,7 @@ console.log('— Service Engineer, notes on every slip kind, pickup handover lin
   for (const sl of [...slips, inst]) {
     kinds.add(sl.kind);
     const t = renderSlipText(sl, 'Note for this slip', 'Ravi Kumar');
-    check(t.includes('ADDITIONAL NOTES\nNote for this slip\nService Engineer: Ravi Kumar\nFOR TITAN EYE PLUS'), `${sl.key}: notes and engineer printed`);
+    check(t.includes('ADDITIONAL NOTES\nNote for this slip\nService Engineer: Ravi Kumar\n\n\n\n\nFOR TITAN EYE PLUS'), `${sl.key}: notes and engineer printed`);
     check(!renderSlipText(sl, '').includes('ADDITIONAL NOTES'), `${sl.key}: no notes section when empty`);
   }
   check(['pickup', 'drop', 'service'].every((k) => kinds.has(k)), 'Checked pickup, drop and service slips', [...kinds]);

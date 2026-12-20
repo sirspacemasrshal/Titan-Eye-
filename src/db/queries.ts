@@ -158,15 +158,16 @@ export function useDeliveries(jobId: string) {
 }
 
 /**
- * Execution order (Dismantling → Transportation → Installation): why an
+ * Based on the selected operation order, explain why an
  * installation step is not possible yet, or null when it is.
  */
 export function installBlocker(opts: {
+  transportFirst?: boolean;
   needsDismantling: boolean; dismantledAt: string | null;
   originId: string | null; destinationId: string; assetId: string; deliveries: DeliveryRow[];
 }): string | null {
   if (opts.needsDismantling && !opts.dismantledAt) return 'Dismantling must be recorded first.';
-  if (opts.originId && opts.originId !== opts.destinationId
+  if (opts.transportFirst !== false && opts.originId && opts.originId !== opts.destinationId
       && !opts.deliveries.some((d) => d.asset_id === opts.assetId && d.to_location_id === opts.destinationId)) {
     return 'Transportation must be completed first: record the handover at the destination.';
   }

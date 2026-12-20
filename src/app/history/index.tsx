@@ -2,12 +2,11 @@
 // may view every record). Online: read straight from Supabase.
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 
 import { type AssignmentListRow, listAssignments } from '@/admin/api';
 import { Banner, Body, Choice, NavRow, Screen } from '@/ui/components';
-import { statusLabel } from '@/ui/labels';
-import { colors } from '@/ui/theme';
+import { StatusBadge } from '@/ui/FieldKit';
 
 const filters = [
   { value: 'completed', label: 'Completed' },
@@ -34,7 +33,7 @@ export default function History() {
 
   return (
     <Screen>
-      <Body muted>All Service Job records, read-only. Your own jobs are on the home screen.</Body>
+      <Body muted>View service jobs across all engineers. Records here are read-only.</Body>
       <Choice options={[...filters]} value={filter} onChange={setFilter} />
       {error ? <Banner tone="warn">{error}</Banner> : null}
       {!rows && !error ? <ActivityIndicator /> : null}
@@ -44,7 +43,7 @@ export default function History() {
           key={r.id}
           title={r.store?.name ?? 'Store'}
           subtitle={[r.scheduled_date, r.engineer?.full_name].filter(Boolean).join(' · ')}
-          right={<Text style={{ fontWeight: '700', color: colors.muted }}>{statusLabel[r.status]}</Text>}
+          right={<StatusBadge status={r.status} />}
           onPress={() => router.push({ pathname: '/history/[id]', params: { id: r.id } })}
         />
       ))}

@@ -1,0 +1,1155 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Titan Eye+ · Android designer</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: radial-gradient(#cbd1db 1px, transparent 1px) 0 0/18px 18px
+      #eef1f6;
+    color: #172335;
+    font: 14px system-ui;
+  }
+  header,
+  aside {
+    background: white;
+    padding: 20px 26px;
+  }
+  header,
+  .row,
+  label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  header {
+    border-bottom: 1px solid #dce1ea;
+    flex-wrap: wrap;
+  }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 304px;
+    min-height: calc(100vh - 82px);
+  }
+  aside {
+    border-left: 1px solid #dce1ea;
+  }
+  button,
+  select {
+    background: white;
+    border: 1px solid #d6dde6;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #eef3ff;
+  }
+  #download {
+    background: #192a42;
+    color: white;
+  }
+  label {
+    margin: 18px 0;
+  }
+  input {
+    cursor: pointer;
+    accent-color: #265ec5;
+    max-width: 115px;
+  }
+  input[type="color"] {
+    width: 52px;
+    height: 32px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+  }
+  section {
+    margin: 32px auto;
+    width: min(100%, 408px);
+    padding: 6px;
+  }
+  article {
+    background: var(--bg);
+    color: var(--ink);
+    border: 8px solid #121924;
+    border-radius: 38px;
+    height: clamp(580px, 82vh, 820px);
+    overflow: auto;
+    scrollbar-width: none;
+    box-shadow: 0 18px 42px #17233526;
+    padding: 0 var(--gap) 30px;
+    font-size: var(--size);
+  }
+  .status {
+    font-size: 12px;
+    padding: 12px 8px 24px;
+    font-weight: bold;
+  }
+  .brand {
+    color: var(--primary);
+    font-weight: 800;
+    letter-spacing: 2px;
+    font-size: 14px;
+  }
+  h1 {
+    font-size: 1.7em;
+    line-height: 1.15;
+    margin: 14px 0;
+  }
+  p,
+  small {
+    line-height: 1.55;
+    opacity: 0.76;
+  }
+  .card,
+  .action,
+  .field {
+    border-radius: var(--radius);
+    padding: var(--gap);
+    background: var(--card);
+    margin: 12px 0;
+    border: 1px solid #8695ad40;
+  }
+  .field {
+    opacity: 0.72;
+    padding: 14px;
+  }
+  .action {
+    text-align: center;
+    color: var(--primary);
+    font-weight: 650;
+    padding: 15px;
+  }
+  .fill {
+    color: var(--button);
+    background: var(--primary);
+  }
+  [contenteditable] {
+    overflow-wrap: anywhere;
+    outline-offset: 3px;
+  }
+  [contenteditable]:hover,
+  [contenteditable]:focus {
+    outline: 1px dashed #639dff;
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid #e2e6ed;
+    margin: 26px 0;
+  }
+  @media (max-width: 740px) {
+    main {
+      display: block;
+    }
+    section {
+      margin: 12px auto;
+    }
+  }
+
+  section {
+    position: relative;
+  }
+  aside {
+    max-height: calc(100vh - 82px);
+    overflow: auto;
+  }
+  @media (max-width: 740px) {
+    aside {
+      max-height: none;
+    }
+  }
+  [hidden] {
+    display: none !important;
+  }
+  #newJob button,
+  #newJob select,
+  #newJob input,
+  .modal button {
+    color: inherit;
+    background: var(--card);
+    border-radius: var(--radius);
+    width: 100%;
+    max-width: none;
+    padding: 12px;
+    font: inherit;
+    min-height: 46px;
+  }
+  #newJob .fill,
+  .modal .fill {
+    background: var(--primary);
+    color: var(--button);
+    margin: 0;
+  }
+  #newJob label {
+    margin: 6px 0;
+    justify-content: start;
+  }
+  #newJob input[type="checkbox"] {
+    width: 20px;
+    min-height: auto;
+    height: 20px;
+    accent-color: var(--primary);
+  }
+  #newJob summary {
+    cursor: pointer;
+    padding: 10px 0;
+    color: var(--primary);
+  }
+  #newJob .card,
+  .modal {
+    box-shadow: 0 5px var(--shadow) #102c4914;
+  }
+  #newJob .card {
+    padding-block: 12px;
+  }
+  #newJob select {
+    margin: 6px 0 10px;
+  }
+  #map {
+    position: relative;
+    overflow: hidden;
+    cursor: crosshair;
+    background: #e5ebef;
+    padding: 0;
+    border: none;
+    margin-bottom: 10px;
+    height: var(--height);
+  }
+  #map svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #pin {
+    position: absolute;
+    transform: translate(-50%, -100%) rotate(-45deg);
+    background: var(--primary);
+    width: 28px;
+    height: 28px;
+    border-radius: 50% 50% 50% 0;
+    border: 3px solid white;
+    box-shadow: 0 2px 8px #0003;
+  }
+  #overlay {
+    position: absolute;
+    inset: 14px;
+    background: #09182966;
+    display: grid;
+    place-items: center;
+    border-radius: 30px;
+    padding: 18px;
+    color: var(--ink);
+    backdrop-filter: blur(var(--blur));
+  }
+  .modal {
+    width: 100%;
+    background: var(--card);
+    border-radius: var(--curve);
+    padding: 22px;
+    animation: appear var(--duration) ease-out;
+  }
+  .modal h3 {
+    margin-top: 0;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+  button {
+    transition:
+      transform var(--duration),
+      filter var(--duration);
+  }
+  button:hover {
+    filter: brightness(0.96);
+  }
+  button:active {
+    transform: scale(0.97);
+  }
+  aside details {
+    margin: 16px 0;
+  }
+  aside summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  textarea {
+    width: 100%;
+    resize: vertical;
+    font: inherit;
+    border: 1px solid #ced7e1;
+    border-radius: 8px;
+    padding: 9px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button,
+    .modal {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  article {
+    padding: 0;
+    font-family: Roboto, Arial, sans-serif;
+    line-height: 1.24;
+  }
+  .status,
+  #bar {
+    background: var(--primary);
+    color: var(--button);
+    padding: 8px 16px;
+  }
+  #bar {
+    font-size: 20px;
+    font-weight: 700;
+    padding: 18px 16px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  #login,
+  #jobs,
+  #newJob,
+  .screenStack,
+  .stack,
+  article .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #login,
+  #jobs,
+  #newJob {
+    padding: var(--gap) var(--gap) 48px;
+  }
+  article .card,
+  #newJob .card {
+    margin: 0;
+    padding: var(--gap);
+    border: 1px solid #d5dce3;
+    gap: 8px;
+  }
+  article h1,
+  article p {
+    margin: 0;
+    opacity: 1;
+  }
+  article h1 {
+    font-size: 1.25em;
+  }
+  article p,
+  article b {
+    color: #5b6b79;
+  }
+  article b {
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  article .field,
+  #newJob textarea {
+    min-height: 48px;
+    margin: -4px 0 0;
+    border: 1px solid #d5dce3;
+    border-radius: var(--radius);
+  }
+  article .action,
+  article button,
+  #newJob button {
+    margin: 0;
+    min-height: 48px;
+    border: 1.5px solid var(--primary);
+    border-radius: var(--radius);
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 700;
+    color: var(--primary);
+    background: var(--card);
+    padding: 0 16px;
+    width: auto;
+  }
+  article .action {
+    display: grid;
+    place-items: center;
+  }
+  article .fill,
+  article button.fill {
+    background: var(--primary);
+    color: var(--button);
+  }
+  .wrap {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #newJob .chip {
+    min-height: 40px;
+    border-radius: 20px;
+    font-size: 15px;
+    padding: 0 12px;
+    font-weight: 600;
+  }
+  .stack {
+    gap: 8px;
+  }
+  .banner {
+    background: #e7f5ea;
+    padding: 12px;
+    border-radius: var(--radius);
+    white-space: pre-line;
+  }
+  #warnings {
+    background: #fff4e0;
+  }
+  .off,
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  #newJob #map {
+    width: 100%;
+    height: var(--height);
+    padding: 0;
+  }
+  #newJob .row {
+    gap: 5px;
+  }
+  #newJob .row button {
+    padding: 0 12px;
+  }
+  #newJob input[type="text"] {
+    cursor: text;
+    border: 1px solid #d5dce3;
+  }
+  #newJob .row {
+    flex-wrap: wrap;
+  }
+  #newJob button {
+    overflow-wrap: anywhere;
+  }
+  #newJob input[type="text"] {
+    min-width: 0;
+  }
+</style>
+<header>
+  <strong>Titan Eye+　 /　 Android designer</strong
+  ><select id="screen" aria-label="Screen">
+    <option>Sign in</option>
+    <option>My jobs</option>
+    <option>New Service Job</option>
+  </select>
+  <div class="row">
+    <small id="saved">Local draft</small
+    ><button id="download">Export JSON ↓</button>
+  </div>
+</header>
+<main>
+  <section>
+    <article>
+      <div class="row status"><span>9:41</span><span>◢　▰</span></div>
+
+      <div id="bar"></div>
+      <div id="login" hidden>
+        <div class="card">
+          <h1>Titan Eye+ Chair Unit Service</h1>
+          <p>
+            Sign in once while online. After that the app works without a
+            signal.
+          </p>
+          <b>Email</b>
+          <div class="field"></div>
+          <b>Password</b>
+          <div class="field"></div>
+          <div class="action fill off">Sign in</div>
+        </div>
+      </div>
+      <div id="jobs" hidden>
+        <div class="banner">Online — all work uploaded.</div>
+        <button class="fill" id="create">+ New Service Job</button>
+        <div class="action">Service History</div>
+        <div class="card">
+          <p>
+            No jobs assigned to you yet. They appear here once you create one or
+            the office assigns you (needs a signal once).
+          </p>
+        </div>
+        <button id="signout">Sign out</button>
+      </div>
+      <div id="newJob">
+        <div class="card">
+          <h1>Service Category</h1>
+          <p>Select services in the order they will be performed.</p>
+          <div class="wrap" id="buttons"></div>
+        </div>
+        <div class="card">
+          <b>Service Engineer</b
+          ><span contenteditable="plaintext-only" id="engineer"
+            >Sample Technician (ID 0000000A)</span
+          >
+        </div>
+        <div class="card" id="store">
+          <b id="storeTitle"></b>
+          <div class="stack" id="storeControls"></div>
+          <div id="after" class="stack"></div>
+          <b>Notes (optional)</b><textarea aria-label="Notes"></textarea>
+        </div>
+        <div id="route" class="screenStack"></div>
+        <div id="equipment" class="screenStack"></div>
+        <div class="banner" id="warnings"></div>
+        <p>
+          A draft can be completed later (Edit plan); starting it needs the full
+          plan. It uploads when there is a signal.
+        </p>
+        <button id="draftBtn">Save as draft</button
+        ><button class="fill" id="preview" disabled>Save &amp; start</button>
+        <div hidden id="parking">
+          <button id="map" aria-label="Move pin on sample map">
+            <svg viewBox="0 0 320 140" preserveAspectRatio="none">
+              <path
+                fill="#bedfca"
+                d="M0 0H97L72 67H0ZM235 140L250 88H320V140Z"
+              />
+              <path
+                stroke="#a3d6ef"
+                stroke-width="17"
+                fill="none"
+                d="M220 -20Q150 60 206 160"
+              />
+              <path
+                stroke="white"
+                stroke-width="8"
+                fill="none"
+                d="M0 100L320 25M0 20L320 115M130 0L83 140M265 0L241 140M45 0L18 140M160 0L135 140"
+              />
+              <path stroke="#f6cf85" stroke-width="9" d="M0 132L320 56" /></svg
+            ><span id="pin"></span>
+          </button>
+        </div>
+      </div>
+    </article>
+    <div id="overlay" hidden>
+      <div class="modal" role="dialog" aria-labelledby="question">
+        <h3 id="question" contenteditable="plaintext-only">Sign out?</h3>
+        <p id="description"></p>
+        <div class="row">
+          <button id="cancel">Cancel</button
+          ><button class="fill" id="confirmJob">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div id="tools">
+      <h3>New Service Job</h3>
+      <p>
+        Try changing the service order or adding a store. Places and map pins
+        use sample data. Changes stay in this browser.
+      </p>
+      <button id="blank">Blank job</button>
+      <button id="demo">Show location picker</button>
+      <button id="toggle">Preview sign-out dialog</button>
+      <details open>
+        <summary>Sample stores</summary>
+        <label for="places">Stores · one per line</label
+        ><textarea id="places" rows="3"></textarea>
+      </details>
+      <div id="effects"></div>
+    </div>
+    <h3>Appearance</h3>
+    <p>
+      Click headings in the phone to edit them. Styles apply across screens.
+    </p>
+    <div id="controls"></div>
+    <hr />
+    <button id="reset">Reset draft</button>
+    <p>
+      Drafts stay in this browser. Export to share the design. The app stays
+      unchanged.
+    </p>
+  </aside>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id),
+    key = "titan-android-v3";
+  const fields = [
+    ...document.querySelectorAll(
+      "article :is(h1,h3,p,b,small,.brand,.field,.action), #question, #engineer",
+    ),
+  ];
+  const original = fields.map((el) => el.textContent);
+  let draft = {};
+  try {
+    draft = JSON.parse(localStorage.getItem(key)) || {};
+  } catch {}
+  function save() {
+    try {
+      localStorage.setItem(key, JSON.stringify(draft));
+      byId("saved").textContent = "Saved locally";
+    } catch {
+      byId("saved").textContent = "Export to save";
+    }
+  }
+  function show() {
+    closePreview();
+    byId("bar").textContent = ["Sign in", "My jobs", "←    New Service Job"][
+      draft.screen
+    ];
+    byId("tools").hidden = byId("newJob").hidden = draft.screen !== 2;
+    byId("jobs").hidden = draft.screen !== 1;
+    byId("login").hidden = !!draft.screen;
+    document.querySelector("article").scrollTop = 0;
+  }
+  byId("screen").onchange = (e) => {
+    draft.screen = e.target.selectedIndex;
+    show();
+    save();
+  };
+  function init() {
+    if (location.hash === "#new") draft.screen = 2;
+    draft.screen ??= 2;
+    draft.text ??= [...original];
+    draft.categories ??= "Dismantle\nTransport\nInstallation";
+    draft.places ??= "Titan Eye+ Sample Store A\nTitan Eye+ Sample Store B";
+    draft.checked ??= [0, 2, 1];
+    draft.recent ??= [];
+    draft.stops ??= [
+      {
+        type: 0,
+        name: "Titan Eye+ Sample Store A",
+        address: "Sample address A, Chennai",
+      },
+      { type: 1 },
+    ];
+    editing = null;
+    editing = draft.checked.includes(1)
+      ? draft.stops.findIndex((s) => !s.name)
+      : null;
+    draft.index ??= 0;
+    draft.categories = "Dismantle\nTransport\nInstallation";
+    for (const id of ["places"]) {
+      byId(id).value = draft[id];
+      byId(id).oninput = (e) => {
+        draft[id] = e.target.value;
+        render();
+        save();
+      };
+    }
+    render();
+    byId("effects").replaceChildren();
+    draft.theme ??= {};
+    fields.forEach((el, i) => {
+      el.contentEditable = "plaintext-only";
+      el.textContent = draft.text[i] ??= original[i];
+      el.oninput = () => {
+        draft.text[i] = el.innerText;
+        save();
+      };
+    });
+    byId("screen").selectedIndex = draft.screen || 0;
+    show();
+    byId("controls").replaceChildren();
+    for (const [id, title, value, min, max] of [
+      ["curve", "Dialog radius", 26, 0, 44],
+      ["shadow", "Shadow", 0, 0, 40],
+      ["blur", "Backdrop blur", 3, 0, 10],
+      ["duration", "Motion (ms)", 180, 0, 500],
+      ["height", "Map height", 280, 80, 340],
+      ["primary", "Accent", "#0b5cad"],
+      ["button", "Button text", "#ffffff"],
+      ["bg", "Background", "#f4f6f8"],
+      ["card", "Cards", "#ffffff"],
+      ["ink", "Text", "#14202b"],
+      ["radius", "Corners", 10, 0, 32],
+      ["gap", "Padding", 16, 6, 30],
+      ["size", "Text size", 16, 12, 22],
+    ]) {
+      const label = document.createElement("label"),
+        input = document.createElement("input"),
+        caption = document.createElement("span");
+      input.type = max ? "range" : "color";
+      if (max) {
+        input.min = min;
+        input.max = max;
+      }
+      input.value = draft.theme[id] ?? value;
+      function update() {
+        const val = max ? Number(input.value) : input.value;
+        draft.theme[id] = val;
+        caption.textContent = title + (max ? " · " + val : "");
+        document.documentElement.style.setProperty(
+          "--" + id,
+          val + (id === "duration" ? "ms" : max ? "px" : ""),
+        );
+      }
+      update();
+      input.oninput = () => {
+        update();
+        save();
+      };
+      label.append(caption, input);
+      byId(
+        ["curve", "shadow", "blur", "duration", "height"].includes(id)
+          ? "effects"
+          : "controls",
+      ).append(label);
+    }
+  }
+
+  function lines(id) {
+    return draft[id]
+      .split("\n")
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+
+  let editing = null,
+    mode = 0;
+  const clean = (name) => name.trim().replace(/\s+/g, " ");
+  const norm = (name) => clean(name).toLowerCase();
+  function storePicker(stores) {
+    const area = byId("storeControls");
+    function select(i) {
+      draft.index = i;
+      if (
+        draft.checked.indexOf(0) >= 0 &&
+        draft.checked.indexOf(1) > draft.checked.indexOf(0) &&
+        !draft.stops[0].name
+      )
+        draft.stops[0].name = stores[i];
+      editing = draft.stops.findIndex((s) => !s.name);
+      refresh();
+    }
+    function draw(open = false) {
+      area.replaceChildren(
+        button(
+          (stores[draft.index] || "Select store") + (open ? " ▲" : " ▼"),
+          () => draw(!open),
+        ),
+      );
+      if (open)
+        stores.forEach((n, i) =>
+          area.append(
+            button(n, () => select(i), draft.index === i ? "fill" : ""),
+          ),
+        );
+      area.append(
+        button("+ Add New Store", () => {
+          const input = node("input");
+          input.type = "text";
+          const saveStore = button(
+            "Save store",
+            () => {
+              const name = clean(input.value);
+              if (!name) return;
+              const i = stores.findIndex((n) => norm(n) === norm(name));
+              if (i >= 0) return select(i);
+              draft.places = [...stores, name].join("\n");
+              byId("places").value = draft.places;
+              stores.push(name);
+              select(stores.length - 1);
+            },
+            "fill",
+          );
+          saveStore.disabled = true;
+          input.oninput = () => {
+            saveStore.disabled = !clean(input.value);
+            saveStore.textContent = stores.some(
+              (n) => norm(n) === norm(input.value),
+            )
+              ? "Select existing store"
+              : "Save store";
+          };
+          draw();
+          area.lastChild.remove();
+          area.append(
+            node("b", "Store name"),
+            input,
+            saveStore,
+            button("Cancel", () => draw()),
+          );
+          input.focus();
+        }),
+      );
+    }
+    draw();
+  }
+  function node(tag, text, cls = "") {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  }
+  function refresh() {
+    render();
+    save();
+  }
+  function button(label, fn, cls = "") {
+    const el = node("button", label, cls);
+    el.disabled = !fn;
+    el.onclick = fn;
+    return el;
+  }
+  function chips(labels, current, choose) {
+    const list = node("div", "", "wrap");
+    labels.forEach((name, i) =>
+      list.append(
+        button(name, () => choose(i), i === current ? "chip fill" : "chip"),
+      ),
+    );
+    return list;
+  }
+  function picker(card, stop, stores) {
+    const search = node("input"),
+      menu = node("div", "", "stack"),
+      detail = node("div", "", "stack");
+    search.type = "text";
+    search.placeholder = "Search places";
+    function assign(p) {
+      if (
+        draft.stops.some(
+          (other) =>
+            other !== stop && other.name && norm(other.name) === norm(p.name),
+        )
+      )
+        return detail.append(node("p", "That place is already another stop."));
+      Object.assign(stop, p);
+      draft.recent = [
+        p,
+        ...draft.recent.filter((x) => norm(x.name) !== norm(p.name)),
+      ].slice(0, 10);
+      editing = null;
+      refresh();
+    }
+    function preview(p) {
+      menu.replaceChildren();
+      detail.replaceChildren();
+      const map = byId("map"),
+        pin = byId("pin"),
+        name = node("input"),
+        address = node("textarea");
+      name.type = "text";
+      name.value = p.name || "";
+      address.value = p.address || "";
+      let point = p.point;
+      const confirm = button(
+        "Confirm location",
+        () =>
+          assign({ name: clean(name.value), address: address.value, point }),
+        "fill",
+      );
+      function update() {
+        confirm.disabled = !point || !clean(name.value);
+        pin.hidden = !point;
+        if (point)
+          Object.assign(pin.style, {
+            left: point[0] + "%",
+            top: point[1] + "%",
+          });
+      }
+      map.onclick = (e) => {
+        const r = map.getBoundingClientRect();
+        point = [
+          Math.max(5, Math.min(95, ((e.clientX - r.left) * 100) / r.width)),
+          Math.max(26, Math.min(98, ((e.clientY - r.top) * 100) / r.height)),
+        ];
+        update();
+      };
+      name.oninput = update;
+      update();
+      detail.append(
+        node("p", "Tap the map to place or adjust the pin."),
+        map,
+        node("b", "Place name"),
+        name,
+        node("b", "Address"),
+        address,
+        confirm,
+      );
+    }
+    function expand() {
+      detail.replaceChildren();
+      menu.replaceChildren(button("Drop a Pin on the Map", () => preview({})));
+      const used = new Set(
+        draft.stops
+          .filter((s) => s !== stop && s.name)
+          .map((s) => norm(s.name)),
+      );
+      function group(title, places, action) {
+        const matches = places.filter(
+          (p) =>
+            !used.has(norm(p.name)) &&
+            norm(p.name + " " + (p.address || "")).includes(norm(search.value)),
+        );
+        if (matches.length) menu.append(node("b", title));
+        matches.forEach((p) => {
+          used.add(norm(p.name));
+          menu.append(button(p.name, () => action(p)));
+        });
+      }
+      group("Recent places", draft.recent, assign);
+      if (search.value.trim())
+        group(
+          "Sample results",
+          [
+            {
+              name: "India Gate",
+              address: "New Delhi, Delhi, India",
+              point: [51, 65],
+            },
+            {
+              name: "Connaught Place",
+              address: "New Delhi, India",
+              point: [32, 46],
+            },
+            { name: "Saket", address: "New Delhi, India", point: [76, 75] },
+          ],
+          preview,
+        );
+      group(
+        "Saved places",
+        stores.map((name) => ({ name })),
+        assign,
+      );
+    }
+    search.onfocus = search.oninput = expand;
+    card.append(node("b", "Choose place"), search, menu, detail);
+    if (stop.name) card.append(button("Adjust pin", () => preview(stop)));
+    card.append(
+      button("Cancel", () => {
+        editing = null;
+        refresh();
+      }),
+    );
+    if (mode === 1) {
+      mode = 0;
+      expand();
+    }
+  }
+  function stops(stores) {
+    const route = byId("route"),
+      list = draft.stops,
+      types = ["Pickup", "Drop", "Pickup & Drop"];
+    route.append(
+      node("h1", "1. Transportation stops"),
+      node(
+        "p",
+        "Add every pickup and drop in the order the vehicle will go. Planning a stop does not move any equipment; custody changes only when a handover is recorded.",
+      ),
+    );
+    list[0].type = 0;
+    list.at(-1).type = 1;
+    list.forEach((stop, i) => {
+      const card = node("div", "", "card"),
+        row = node("div", "", "row");
+      function move(to) {
+        list.splice(i, 1);
+        if (to != null) list.splice(to, 0, stop);
+        editing = null;
+        refresh();
+      }
+      row.append(
+        node("strong", "Stop " + (i + 1) + " · " + types[stop.type]),
+        button("↑", i ? () => move(i - 1) : null),
+        button("↓", i < list.length - 1 ? () => move(i + 1) : null),
+        button("Remove", list.length > 2 ? () => move() : null),
+      );
+      card.append(row);
+      if (i > 0 && i < list.length - 1)
+        card.append(
+          chips(types, stop.type, (t) => {
+            stop.type = t;
+            refresh();
+          }),
+        );
+      if (stop.name)
+        card.append(
+          node("span", stop.name),
+          node(
+            "p",
+            stop.address ||
+              (stop.point ? "Pin selected" : "No map position yet"),
+          ),
+        );
+      if (i === editing) picker(card, stop, stores);
+      else
+        card.append(
+          button(stop.name ? "Change place" : "Choose place", () => {
+            editing = i;
+            mode = 0;
+            refresh();
+          }),
+        );
+      route.append(card);
+    });
+    route.append(
+      button("+ Add Stop", () => {
+        editing = list.length;
+        mode = 0;
+        list.push({ type: 1 });
+        refresh();
+      }),
+    );
+  }
+  function summarize() {
+    const names = lines("categories"),
+      stores = lines("places"),
+      selected = draft.checked;
+    byId("buttons").replaceChildren(
+      ...[...selected, ...[0, 1, 2].filter((i) => !selected.includes(i))].map(
+        (i) => {
+          const index = selected.indexOf(i);
+          return button(
+            (index < 0 ? "" : index + 1 + ". ") + names[i],
+            () => {
+              draft.checked =
+                index < 0 ? [...selected, i] : selected.filter((x) => x !== i);
+              if (i === 1 && index < 0)
+                editing = draft.stops.findIndex((s) => !s.name);
+              refresh();
+            },
+            index < 0 ? "" : "fill",
+          );
+        },
+      ),
+    );
+    const D = selected.includes(0),
+      T = selected.includes(1),
+      I = selected.includes(2),
+      store = stores[draft.index];
+    byId("store").hidden = !selected.length;
+    byId("storeTitle").textContent =
+      "Titan Eye+ store" + (T && !D && !I ? " this job is for" : "");
+    storePicker(stores);
+    const after = byId("after");
+    after.hidden = !D || I;
+    after.replaceChildren(
+      node("b", "After dismantling" + (T ? " (items not transported)" : "")),
+      chips(
+        ["Packed at store", "Handed over to store staff"],
+        draft.after,
+        (i) => {
+          draft.after = i;
+          refresh();
+        },
+      ),
+    );
+    byId("parking").append(byId("map"));
+    byId("route").replaceChildren();
+    byId("route").hidden = !T || !store;
+    if (T && store) stops(stores);
+    const equipment = byId("equipment");
+    equipment.hidden = !store || !selected.length;
+    equipment.replaceChildren();
+    if (!equipment.hidden) {
+      let n = T ? 2 : 1;
+      const card = node("div", "", "card");
+      card.append(
+        node(
+          "b",
+          "Select a Chair Unit" +
+            (T ? " (at the store or a pickup stop)" : " at " + store),
+        ),
+        button("+ ADD NEW CHAIR UNIT", null, "chip"),
+        node("p", "No Chair Unit is registered there yet."),
+      );
+      equipment.append(node("h1", n++ + ". Chair Unit"), card);
+      for (const [name, item] of [
+        ["Optical Items", "Slit Lamp"],
+        ["Lab Fittings", "Lab fitting"],
+      ]) {
+        const row = node("div", "", "card row");
+        row.append(node("span", item), button("Select"));
+        equipment.append(node("h1", n++ + ". " + name), row);
+      }
+    }
+    const problems = [];
+    if (!store) problems.push("Choose the Titan Eye+ store.");
+    if (T)
+      draft.stops.forEach((s, i) => {
+        if (!s.name) problems.push("Stop " + (i + 1) + ": choose its place.");
+      });
+    if (D && !T && !I && draft.after == null)
+      problems.push("Choose what happens after dismantling.");
+    problems.push("Select a Chair Unit or at least one item.");
+    byId("warnings").hidden = !selected.length;
+    byId("warnings").textContent = problems.join("\n");
+    byId("draftBtn").disabled = !selected.length || !store;
+    byId("description").textContent =
+      "Work not yet uploaded will be lost from this phone. Only sign out when everything is uploaded.";
+  }
+  byId("demo").onclick = () => {
+    draft.checked = [1];
+    draft.stops = [{ type: 0 }, { type: 1 }];
+    draft.index = 0;
+    editing = 0;
+    mode = 1;
+    refresh();
+    byId("route").scrollIntoView({ block: "center" });
+  };
+  byId("create").onclick = () => {
+    draft.screen = 2;
+    byId("screen").selectedIndex = 2;
+    show();
+    save();
+  };
+  function render() {
+    summarize();
+  }
+  byId("blank").onclick = () => {
+    draft.checked = [];
+    draft.index = -1;
+    draft.stops = [{ type: 0 }, { type: 1 }];
+    draft.after = null;
+    editing = null;
+    document.querySelector("article").scrollTop = 0;
+    refresh();
+  };
+  function closePreview() {
+    byId("overlay").hidden = true;
+    byId("toggle").textContent = "Preview sign-out dialog";
+    document.querySelector("article").inert = false;
+  }
+  byId("toggle").onclick = byId("signout").onclick = () => {
+    if (!byId("overlay").hidden) return closePreview();
+    byId("overlay").hidden = false;
+    byId("toggle").textContent = "Close dialog";
+    document.querySelector("article").inert = true;
+    byId("cancel").focus({ preventScroll: true });
+  };
+  byId("cancel").onclick = byId("confirmJob").onclick = closePreview;
+  byId("overlay").onclick = (e) => {
+    if (e.target === e.currentTarget) closePreview();
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closePreview();
+  });
+  init();
+  byId("reset").onclick = () => {
+    if (confirm("Discard edits to all screens?")) {
+      draft = {};
+      init();
+      save();
+    }
+  };
+  byId("download").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ ...draft, original }, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    a.download = "titan-android.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+</script>

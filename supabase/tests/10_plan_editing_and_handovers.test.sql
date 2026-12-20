@@ -43,9 +43,10 @@ select lives_ok(
   $$ update assignment_items set handling = 'transport', destination_location_id = '0000000b-0000-4000-8000-000000000004'
      where id = '00000012-0000-4000-8000-000000001001' $$,
   'After Start the engineer can still change the plan (item now goes to Store B)');
-select throws_ok(
-  $$ update assignments set store_location_id = '0000000b-0000-4000-8000-000000000004' where id = '0000000e-0000-4000-8000-000000001001' $$,
-  '23514', null, 'The store is fixed once the job has started');
+update assignments set store_location_id = '0000000b-0000-4000-8000-000000000004'
+  where id = '0000000e-0000-4000-8000-000000001001';
+select is((select store_location_id from assignments where id = '0000000e-0000-4000-8000-000000001001'),
+  '0000000b-0000-4000-8000-000000000004'::uuid, 'Assigned engineer can change the store after Start');
 select throws_ok(
   $$ update assignments set service_engineer_id = null where id = '0000000e-0000-4000-8000-000000001001' $$,
   '42501', null, 'Engineer cannot change who the job is assigned to');

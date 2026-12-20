@@ -1,10 +1,11 @@
 import { Redirect, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, Platform, Text } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react-native';
 
 import { useMyJobs } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
-import { Body, Button, Card, NavRow, Screen } from '@/ui/components';
-import { statusLabel } from '@/ui/labels';
+import { Glyph, kit, navy, ServiceHero, StatusBadge } from '@/ui/FieldKit';
+import { Body, Card, Screen, styles } from '@/ui/components';
+import { parseServiceTypes, serviceTypesText } from '@/ui/labels';
 import { SyncBanner } from '@/ui/SyncBanner';
 import { colors } from '@/ui/theme';
 
@@ -17,30 +18,77 @@ function MyJobs() {
   if (!session) return <Redirect href="/login" />;
 
   const confirmSignOut = () =>
-    Alert.alert('Sign out?', 'Work not yet uploaded will be lost from this phone. Only sign out when everything is uploaded.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
-    ]);
+    Alert.alert(
+      'Sign out?',
+      'Work not yet uploaded will be lost from this phone. Only sign out when everything is uploaded.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+      ],
+    );
 
   return (
     <Screen>
       <SyncBanner />
-      <Button title="+ New Service Job" onPress={() => router.push('/new-service-job')} />
-      <Button title="Previous Service Jobs (all records)" variant="secondary" onPress={() => router.push('/history')} />
+      <ServiceHero>
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [kit.action, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push('/new-service-job')}
+        >
+          <Glyph name="add" color={navy} />
+          <Text style={kit.actionText}>New service job</Text>
+        </Pressable>
+      </ServiceHero>
+      <View style={[kit.inline, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+        <Text style={styles.title}>Assigned jobs{!isLoading && jobs.length ? ` (${jobs.length})` : ''}</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={[kit.inline, { minHeight: 48 }]}
+          onPress={() => router.push('/history')}
+        >
+          <Glyph name="history" size={18} />
+          <Text style={{ fontWeight: '600', color: colors.primary }}>Service history</Text>
+        </Pressable>
+      </View>
       {isLoading ? <ActivityIndicator /> : null}
       {!isLoading && jobs.length === 0 ? (
-        <Card><Body muted>No jobs assigned to you yet. They appear here once you create one or the office assigns you (needs a signal once).</Body></Card>
+        <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
+          <Glyph name="document" size={30} />
+          <Text style={styles.navTitle}>No jobs assigned yet</Text>
+          <Body muted>New assignments appear here after syncing.</Body>
+        </Card>
       ) : null}
       {jobs.map((job) => (
-        <NavRow
+        <Pressable
           key={job.id}
-          title={job.store_name}
-          subtitle={[job.store_code, job.city, job.scheduled_date].filter(Boolean).join(' · ')}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.card, pressed && { backgroundColor: '#e1f4ff' }]}
           onPress={() => router.push({ pathname: '/job/[id]', params: { id: job.id } })}
-          right={<Text style={{ color: job.status === 'in_progress' ? colors.primary : colors.muted, fontWeight: '700' }}>{statusLabel[job.status]}</Text>}
-        />
+        >
+          <View style={[kit.inline, { justifyContent: 'space-between' }]}>
+            <StatusBadge status={job.status} />
+            <Glyph name="arrow" size={18} />
+          </View>
+          <Text style={styles.navTitle}>{job.store_name}</Text>
+          {job.store_code || job.city ? (
+            <Body muted>{[job.store_code, job.city].filter(Boolean).join(' · ')}</Body>
+          ) : null}
+          {job.service_types ? <Body>{serviceTypesText(parseServiceTypes(job.service_types))}</Body> : null}
+          <View style={[kit.inline, { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }]}>
+            <Glyph name="calendar" size={17} color={colors.muted} />
+            <Body muted>{job.scheduled_date ?? 'Unscheduled'}</Body>
+          </View>
+        </Pressable>
       ))}
-      <Button title="Sign out" variant="secondary" onPress={confirmSignOut} />
+      <Pressable
+        accessibilityRole="button"
+        onPress={confirmSignOut}
+        style={[kit.inline, { minHeight: 48, justifyContent: 'center' }]}
+      >
+        <Glyph name="signout" size={18} color={colors.muted} />
+        <Body muted>Sign out</Body>
+      </Pressable>
     </Screen>
   );
 }

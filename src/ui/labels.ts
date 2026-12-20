@@ -85,8 +85,8 @@ export const documentKindLabel: Record<string, string> = {
 export type ServiceType = 'dismantling' | 'transportation' | 'installation';
 export const serviceTypeOrder: ServiceType[] = ['dismantling', 'transportation', 'installation'];
 export const serviceTypeLabel: Record<string, string> = {
-  dismantling: 'Dismantling',
-  transportation: 'Transportation',
+  dismantling: 'Dismantle',
+  transportation: 'Transport',
   installation: 'Installation',
 };
 
@@ -98,13 +98,24 @@ export function parseServiceTypes(v: string | string[] | null | undefined): Serv
   else {
     try { list = JSON.parse(v); } catch { list = v.replace(/[{}"]/g, '').split(',').filter(Boolean); }
   }
-  return serviceTypeOrder.filter((t) => list.includes(t));
+  return [...new Set(list)].filter((t): t is ServiceType => serviceTypeOrder.includes(t as ServiceType));
 }
 
 /** Postgres array literal for writing service_types from the phone. */
-export const serviceTypesLiteral = (types: ServiceType[]) => `{${serviceTypeOrder.filter((t) => types.includes(t)).join(',')}}`;
+export const serviceTypesLiteral = (types: ServiceType[]) => `{${parseServiceTypes(types).join(',')}}`;
 
 export const serviceTypesText = (types: ServiceType[]) => types.map((t) => serviceTypeLabel[t]).join(' → ');
 
 /** Short form of a profile id shown as the engineer's ID (profiles have no staff code). */
 export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase();
+
+export function toggleService(types: ServiceType[], t: ServiceType) {
+  return types.includes(t) ? types.filter(x => x !== t) : [...types,t];
+}
+export function operationButtons(types: ServiceType[]) {
+  return [...types, ...serviceTypeOrder.filter(t => !types.includes(t))];
+}
+export function precedes(types: ServiceType[], a: ServiceType, b: ServiceType) {
+  if (!types.includes(a) || !types.includes(b)) return serviceTypeOrder.indexOf(a) < serviceTypeOrder.indexOf(b);
+  return types.indexOf(a) < types.indexOf(b);
+}

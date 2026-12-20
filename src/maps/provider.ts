@@ -12,7 +12,8 @@ import { isAndroid } from './platform';
 
 export type LatLng = { latitude: number; longitude: number };
 export type PlaceSuggestion = { placeId: string; title: string; subtitle: string };
-export type PlaceDetail = { placeId: string; name: string; address: string } & LatLng;
+type Component = { longText: string; types: string[] };
+export type PlaceDetail = { addressComponents?: Component[]; placeId: string; name: string; address: string } & LatLng;
 export type RouteLeg = { distanceM: number; durationS: number };
 export type RouteResult = { distanceM: number; durationS: number; legs: RouteLeg[]; path: LatLng[] };
 
@@ -103,16 +104,28 @@ export async function searchPlaces(input: string, sessionToken: string, near?: L
 }
 
 type DetailResponse = {
-  id: string; displayName?: { text: string }; formattedAddress?: string; location?: LatLng;
+  id: string; displayName?: { text: string }; formattedAddress?: string; location?: LatLng; addressComponents?: Component[];
 };
 
-export async function placeDetails(placeId: string, sessionToken: string): Promise<PlaceDetail> {
+export async function searchStoreText(textQuery: string): Promise<PlaceSuggestion[]> {
+  const data = await call<{ places?: DetailResponse[] }>('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: headers('places.id,places.displayName,places.formattedAddress,places.addressComponents'),
+    body: JSON.stringify({ textQuery, languageCode: 'en', regionCode: 'IN', pageSize: 5 }),
+  });
+  return (data.places ?? [])
+    .filter(p => p.id && p.addressComponents?.some(c => c.types.includes('country') && c.longText === 'India'))
+    .map(p => ({ placeId: p.id, title: p.displayName?.text ?? '', subtitle: p.formattedAddress ?? '' }));
+}
+
+export async function placeDetails(placeId: string, sessionToken: string, store = false): Promise<PlaceDetail> {
   const d = await call<DetailResponse>(
     `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(sessionToken)}`,
-    { method: 'GET', headers: headers('id,displayName,formattedAddress,location') },
+    { method: 'GET', headers: headers('id,displayName,formattedAddress,location' + (store ? ',addressComponents' : '')) },
   );
   if (!d.location) throw new MapsError('provider', 'That place has no map position');
   return {
+    ...(store ? { addressComponents: d.addressComponents } : {}),
     placeId: d.id ?? placeId,
     name: d.displayName?.text ?? d.formattedAddress ?? 'Selected place',
     address: d.formattedAddress ?? '',

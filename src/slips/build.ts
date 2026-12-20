@@ -9,13 +9,12 @@
 //   own list and are never described as dismantled or installed.
 // - Service slip: a location with recorded dismantling/installation but no
 //   items leaving it (e.g. installation only). No transport clause.
-// - Drop slip: one per destination, listing only what a handover actually
-//   delivered there. Installation is shown only if recorded.
+// - Drop slip: one per destination, listing all allocated items, even before handover. Installation is shown only if recorded.
 // - Serial numbers (slip_no) are stored on the rows and never renumbered.
 // - Every slip ends with FOR TITAN EYE PLUS; no acknowledgement or signature block.
 
 export type SlipLocation = {
-  id: string; type: string; name: string; store_code: string | null; address: string | null; city: string | null;
+  id: string; type: string; name: string; place_id?: string | null; store_code: string | null; address: string | null; city: string | null;
 };
 
 export type SlipUnit = {
@@ -38,6 +37,7 @@ export type Delivery = {
 
 export type SlipInput = {
   assignmentDate: string; // ISO date/time used for pickup and service slips
+  assignedStoreId?: string;
   locations: Record<string, SlipLocation>;
   units: SlipUnit[];
   items: SlipItem[];
@@ -76,9 +76,11 @@ export function formatDate(iso: string): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-/** "TEP SAMPLE STORE A (TEP-A01), Sample address A, Chennai" or "MUNIRKA GODOWN, address". */
+export const hasStoreLabel = (name: string) => /^Titan Eye\+ .+, .+ - [1-9]\d{5}$/.test(name);
+
 export function formatPlace(loc: SlipLocation | undefined): string {
   if (!loc) return '[UNKNOWN LOCATION]';
+  if (hasStoreLabel(loc.name)) return loc.name;
   const isStore = loc.type === 'titan_store';
   const bare = isStore ? loc.name.replace(/^(titan eye\+|tep)\s*/i, '') : loc.name;
   const name = (isStore ? `TEP ${bare}` : bare).toUpperCase() + (isStore && loc.store_code ? ` (${loc.store_code})` : '');
@@ -123,6 +125,11 @@ type Entry = {
   originId: string; destinationId: string; dismantledAt: string | null; installedAt: string | null;
 };
 
+function slipPlace(input: SlipInput, id: string) {
+  const location = input.locations[id];
+  return id === input.assignedStoreId && location ? location.name : formatPlace(location);
+}
+
 function entries(input: SlipInput): { list: Entry[]; unnumbered: number } {
   let unnumbered = 0;
   const list: Entry[] = [];
@@ -150,6 +157,14 @@ function sectionHeadings(blocks: SlipBlock[]): SlipBlock[] {
   return blocks.map((b) => (b.type === 'heading' ? { ...b, text: `${++n}. ${b.text}` } : b));
 }
 
+function installationClause(installed: Entry[]): SlipBlock {
+  const subject = installed.length === 1 ? 'The item' : 'The items';
+  return {
+    type: 'paragraph',
+    text: `${subject} (S. No. ${listNos(installed.map(e => e.slipNo))}) ${installed.length === 1 ? 'was' : 'were'} successfully installed in working condition.`,
+  };
+}
+
 function workIntro(dismantled: boolean, installed: boolean, place: string, outgoing: boolean): string {
   if (dismantled && installed) return `The following items have been DISMANTLED AND INSTALLED at ${place}.`;
   if (dismantled) return `The following items have been DISMANTLED from ${place}.`;
@@ -171,18 +186,19 @@ function originSlip(input: SlipInput, all: Entry[], locId: string): Slip | null 
   const kind: SlipKind = outgoing.length > 0 ? 'pickup' : 'service';
   if (kind === 'service' && !section1.some(workedHere)) return null;
 
-  const place = formatPlace(input.locations[locId]);
+  const place = slipPlace(input, locId);
   const dismantled = section1.some((e) => !!e.dismantledAt);
-  const installed = section1.some((e) => !!e.installedAt && e.destinationId === locId);
+  const installed = section1.filter((e) => !!e.installedAt && e.destinationId === locId);
   const blocks: SlipBlock[] = [];
 
   if (section1.length > 0) {
-    blocks.push({ type: 'paragraph', text: workIntro(dismantled, installed, place, outgoing.length > 0) });
+    blocks.push({ type: 'paragraph', text: workIntro(dismantled, installed.length > 0, place, outgoing.length > 0) });
     blocks.push({ type: 'heading', text: 'DETAILS OF ITEMS' });
     const units = section1.filter((e) => e.kind === 'unit');
     const optical = section1.filter((e) => e.kind === 'optical');
     if (units.length) blocks.push({ type: 'paragraph', text: units.length > 1 ? 'Chair Units' : 'Chair Unit' }, { type: 'table', rows: rows(units) });
     if (optical.length) blocks.push({ type: 'paragraph', text: 'Optical Items' }, { type: 'table', rows: rows(optical) });
+    if (installed.length) blocks.push(installationClause(installed));
   } else {
     blocks.push({ type: 'paragraph', text: `The Lab Fittings listed below have been COLLECTED from ${place}.` });
   }
@@ -199,14 +215,14 @@ function originSlip(input: SlipInput, all: Entry[], locId: string): Slip | null 
       const subject = section1.length && lab.length
         ? 'The above-mentioned items and the Lab Fittings listed below are'
         : section1.length ? 'The above-mentioned items are' : 'The Lab Fittings listed below are';
-      blocks.push({ type: 'paragraph', text: `${subject} being transported from ${place} to ${formatPlace(input.locations[destId])}.` });
+      blocks.push({ type: 'paragraph', text: `${subject} being transported from ${place} to ${slipPlace(input, destId)}.` });
     } else {
       const lead = outgoing.length === listed
         ? `The items are being transported from ${place} as follows, identified by their respective serial numbers:`
         : `Only the following items are being transported from ${place}, identified by their respective serial numbers:`;
       blocks.push({ type: 'paragraph', text: lead });
       for (const [destId, list] of byDest) {
-        blocks.push({ type: 'paragraph', text: `S. No. ${listNos(list.map((e) => e.slipNo))}: to ${formatPlace(input.locations[destId])}.` });
+        blocks.push({ type: 'paragraph', text: `S. No. ${listNos(list.map((e) => e.slipNo))}: to ${slipPlace(input, destId)}.` });
       }
       if (staying.length) {
         blocks.push({ type: 'paragraph', text: `S. No. ${listNos(staying.map((e) => e.slipNo))}: remain at ${place}.` });
@@ -221,13 +237,13 @@ function originSlip(input: SlipInput, all: Entry[], locId: string): Slip | null 
   const nos = [...section1, ...lab].map((e) => e.slipNo);
   return {
     key: `${kind}:${locId}`, kind, locationId: locId,
-    title: `${kind === 'pickup' ? 'Pickup' : dismantled && installed ? 'Dismantling & installation' : installed ? 'Installation' : 'Dismantling'} slip — ${input.locations[locId]?.name ?? 'Unknown'}`,
+    title: `${kind === 'pickup' ? 'Pickup' : dismantled && installed.length ? 'Dismantling & installation' : installed.length ? 'Installation' : 'Dismantling'} slip — ${input.locations[locId]?.name ?? 'Unknown'}`,
     date: formatDate(input.assignmentDate),
     blocks: sectionHeadings(blocks), slipNos: nos, handoverId: null, warnings: [],
   };
 }
 
-/** Slip for a destination: only what was actually delivered there. */
+/** Slip for a destination: the allocation determines contents, handovers determine wording. */
 function dropSlip(input: SlipInput, all: Entry[], destId: string): Slip | null {
   const allocated = all.filter((e) => e.destinationId === destId && e.originId !== destId);
   if (allocated.length === 0) return null;
@@ -235,40 +251,31 @@ function dropSlip(input: SlipInput, all: Entry[], destId: string): Slip | null {
     input.deliveries
       .filter((d) => d.assetType === e.assetType && d.assetId === e.assetId && d.toLocationId === destId)
       .sort((a, b) => b.at.localeCompare(a.at))[0];
-  const delivered = allocated.filter((e) => deliveryOf(e));
-  const pending = allocated.filter((e) => !deliveryOf(e));
-  const place = formatPlace(input.locations[destId]);
-  const warnings = pending.length
-    ? [`S. No. ${listNos(pending.map((e) => e.slipNo))} not yet recorded as delivered (no handover to this destination), so not on this slip.`]
-    : [];
-  if (delivered.length === 0) {
-    return { key: `drop:${destId}`, kind: 'drop', locationId: destId, title: `Drop slip — ${input.locations[destId]?.name ?? 'Unknown'}`,
-      date: '', blocks: [], slipNos: [], handoverId: null, warnings };
-  }
-
-  const latest = delivered.map(deliveryOf).sort((a, b) => b!.at.localeCompare(a!.at))[0]!;
-  const origins = [...new Set(delivered.map((e) => e.originId))].map((id) => formatPlace(input.locations[id]));
-  const installed = delivered.filter((e) => e.kind !== 'lab' && e.installedAt);
-  const received = delivered.filter((e) => e.kind !== 'lab' && !e.installedAt);
-  const lab = delivered.filter((e) => e.kind === 'lab');
-
+  const confirmed = allocated.every(e => deliveryOf(e));
+  const place = slipPlace(input, destId);
+  const latest = confirmed ? allocated.map(deliveryOf).sort((a, b) => b.at.localeCompare(a.at))[0] : null;
+  const origins = [...new Set(allocated.map(e => e.originId))].map(id => slipPlace(input, id));
+  const installed = allocated.filter(e => e.kind !== 'lab' && e.installedAt);
+  const received = allocated.filter(e => e.kind !== 'lab' && !e.installedAt);
+  const lab = allocated.filter(e => e.kind === 'lab');
+  const status = confirmed ? 'have been delivered' : 'are listed for delivery';
   const blocks: SlipBlock[] = [
-    { type: 'paragraph', text: `The following items have been delivered from ${origins.join(' and ')} to ${place}.` },
+    { type: 'paragraph', text: `The following items ${status} from ${origins.join(' and ')} to ${place}.` },
   ];
-  if (installed.length) blocks.push({ type: 'heading', text: 'DETAILS OF ITEMS INSTALLED' }, { type: 'table', rows: rows(installed) });
+  if (installed.length) blocks.push({ type: 'heading', text: 'DETAILS OF ITEMS INSTALLED' }, { type: 'table', rows: rows(installed) }, installationClause(installed));
   if (received.length) {
     const hasUnit = received.some((e) => e.kind === 'unit');
     const hasOptical = received.some((e) => e.kind === 'optical');
     const heading = hasUnit && hasOptical ? 'CHAIR UNIT AND OPTICAL ITEMS RECEIVED' : hasUnit ? 'CHAIR UNIT RECEIVED' : 'OPTICAL ITEMS RECEIVED';
-    blocks.push({ type: 'heading', text: heading }, { type: 'table', rows: rows(received) });
+    blocks.push({ type: 'heading', text: confirmed ? heading : heading.replace(' RECEIVED', '') }, { type: 'table', rows: rows(received) });
   }
-  if (lab.length) blocks.push({ type: 'heading', text: 'LAB FITTINGS RECEIVED' }, { type: 'table', rows: rows(lab) });
+  if (lab.length) blocks.push({ type: 'heading', text: confirmed ? 'LAB FITTINGS RECEIVED' : 'LAB FITTINGS' }, { type: 'table', rows: rows(lab) });
 
   return {
     key: `drop:${destId}`, kind: 'drop', locationId: destId,
     title: `Drop slip — ${input.locations[destId]?.name ?? 'Unknown'}`,
-    date: formatDate(latest.at), blocks: sectionHeadings(blocks), slipNos: delivered.map((e) => e.slipNo),
-    handoverId: latest.handoverId, warnings,
+    date: formatDate(latest?.at ?? input.assignmentDate), blocks: sectionHeadings(blocks), slipNos: allocated.map((e) => e.slipNo),
+    handoverId: latest?.handoverId ?? null, warnings: [],
   };
 }
 
@@ -295,6 +302,10 @@ export function buildSlips(input: SlipInput): { slips: Slip[]; unnumbered: numbe
     if (out) s.handoverId = out.handoverId;
   }
   for (const s of slips) {
+    const assigned = input.assignedStoreId && input.locations[input.assignedStoreId]?.name;
+    if (assigned && s.blocks.length && !s.blocks.some(b => b.type === 'paragraph' && b.text.includes(assigned))) {
+      s.blocks.unshift({ type: 'paragraph', text: `Assigned Store: ${assigned}` });
+    }
     const loc = input.locations[s.locationId];
     if (loc && !loc.address) s.warnings.push(`No address is recorded for ${loc.name}; the slip shows its name only.`);
   }
@@ -321,8 +332,27 @@ const esc = (s: string) =>
 /** Additional Notes go after the slip content, just above FOR TITAN EYE PLUS. */
 const notesText = (notes?: string | null) => (notes && notes.trim() ? notes.trim() : null);
 
+/** A4 with 12 mm margins. Estimate wrapping in ems, then allow the native renderer to retry. */
+export function slipFontSize(slip: Slip, notes?: string | null, engineer?: string | null) {
+  for (let pt = 14; pt > 8; pt -= 0.5) {
+    const lines = (text: string, width = 1) => text.split('\n').reduce((n, line) =>
+      n + Math.max(1, Math.ceil(line.length * pt * 0.54 / (515 * width))), 0);
+    let height = 9.7; // title, date, closing and four blank lines
+    for (const block of slip.blocks) {
+      if (block.type === 'table') {
+        height += 2.4;
+        for (const row of block.rows) height += 0.5 + 1.2 * lines(row.description, 0.82);
+      } else height += (block.type === 'heading' ? 1 : 0.45) + 1.2 * lines(block.text);
+    }
+    if (notes?.trim()) height += 2.6 + 1.2 * lines(notes.trim());
+    if (engineer?.trim()) height += 1 + 1.2 * lines('Service Engineer: ' + engineer.trim());
+    if (height * pt <= 745) return pt;
+  }
+  return 8;
+}
+
 /** engineer: the job's service engineer, printed above FOR TITAN EYE PLUS. */
-export function renderSlipHtml(slip: Slip, notes?: string | null, engineer?: string | null): string {
+export function renderSlipHtml(slip: Slip, notes?: string | null, engineer?: string | null, pt = slipFontSize(slip, notes, engineer)): string {
   const body = slip.blocks
     .map((b) => {
       if (b.type === 'heading') return `<h2>${esc(b.text)}</h2>`;
@@ -335,19 +365,21 @@ export function renderSlipHtml(slip: Slip, notes?: string | null, engineer?: str
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8" />
 <style>
-  @page { size: A4; margin: 18mm; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 12pt; color: #000; }
-  .center { text-align: center; font-weight: bold; text-decoration: underline; margin: 0 0 12pt; }
-  .date { text-align: right; font-weight: bold; margin-bottom: 14pt; }
-  h2 { font-size: 12pt; margin: 16pt 0 6pt; }
-  p { margin: 6pt 0; line-height: 1.4; }
-  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; }
-  th, td { border: 1px solid #000; padding: 4pt 6pt; text-align: left; }
-  .no { width: 14%; text-align: center; }
+  @page { size: A4; margin: 12mm; }
+  body { margin: 0; font: ${pt}pt/1.2 Arial, Helvetica, sans-serif; overflow-wrap: anywhere; }
+  .center { text-align: center; font-weight: bold; text-decoration: underline; }
+  .date { text-align: right; font-weight: bold; margin-bottom: .7em; }
+  h2 { font-size: 1em; margin: .7em 0 .25em; break-after: avoid; }
+  p { margin: .35em 0; text-align: justify; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: .3em 0; font-size: inherit; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #000; padding: .2em .45em; text-align: left; }
+  .no { width: 12%; text-align: center; }
   .notes { white-space: pre-wrap; }
-  .engineer { margin-top: 18pt; }
-  .sign { margin-top: 48pt; font-weight: bold; }
-</style></head>
+  .engineer { margin-top: .8em; break-after: avoid; }
+  .sign { margin-top: 0; padding-top: 4.8em; break-inside: avoid; font-weight: bold; }
+</style>
+</head>
 <body>
 <p class="center">TO WHOMSOEVER IT MAY CONCERN</p>
 <p class="date">DATED: ${esc(slip.date)}</p>
@@ -367,6 +399,6 @@ export function renderSlipText(slip: Slip, notes?: string | null, engineer?: str
   }
   if (notesText(notes)) lines.push('ADDITIONAL NOTES', notesText(notes)!);
   if (engineer && engineer.trim()) lines.push(`Service Engineer: ${engineer.trim()}`);
-  lines.push('FOR TITAN EYE PLUS');
+  lines.push('', '', '', '', 'FOR TITAN EYE PLUS');
   return lines.join('\n');
 }

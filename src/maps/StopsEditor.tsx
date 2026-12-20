@@ -1,22 +1,35 @@
-// "Add Stop" route editor, used by the phone New Service Job form and the web
-// admin form. Each stop: Pickup / Drop / Both, and a place chosen from saved
-// Titan Eye+ stores, Munirka Godown (and other company places), other saved
-// places, an address search, or a pin on the map.
-// Planning only: nothing here changes custody.
-import { useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Keyboard, Text, View } from 'react-native';
 
+import { useAuth } from '@/lib/auth';
 import { Banner, Body, Button, Card, Choice, Field, Label, Row, styles } from '@/ui/components';
-import { colors, space } from '@/ui/theme';
-
+import { space } from '@/ui/theme';
+import { branchLabel, isTitanStore } from './assignedStore';
+import { locationId, nameKey, visiblePlace } from './locationIdentity';
 import {
-  addressForPin, computeRoute, formatDistance, formatDuration, type LatLng, MapsError, mapsConfigured,
-  newSessionToken, placeDetails, type PlaceSuggestion, searchPlaces,
+  addressForPin,
+  type LatLng,
+  newSessionToken,
+  placeDetails,
+  type PlaceSuggestion,
+  searchPlaces,
 } from './provider';
+import { PlaceSearch } from './PlaceSearch';
+import { useRecents } from './useRecents';
 import { RouteMap } from './RouteMap';
 import {
-  moveStop, newStop, type PlaceRow, placeFromLocation, removeStop, routeTotals, type StopDraft, type StopPlace,
-  stopPoint, stopTypeLabel, type StopType, updateStop,
+  endpoints,
+  moveStop,
+  newStop,
+  type PlaceRow,
+  placeFromLocation,
+  removeStop,
+  type StopDraft,
+  type StopPlace,
+  stopPoint,
+  stopTypeLabel,
+  type StopType,
+  updateStop,
 } from './stops';
 
 type Props = {
@@ -27,64 +40,59 @@ type Props = {
   newId: () => string;
 };
 
-const errText = (e: unknown) => (e instanceof MapsError || e instanceof Error ? e.message : String(e));
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function StopsEditor({ stops, onChange, places, allocatedKeys, newId }: Props) {
   const [editing, setEditing] = useState<string | null>(stops.find((s) => !s.place)?.key ?? null);
-  const [path, setPath] = useState<LatLng[] | null>(null);
-  const [routeBusy, setRouteBusy] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
-
-  const change = (next: StopDraft[]) => {
-    setPath(null); // the drawn route no longer matches
-    onChange(next);
-  };
+  const change = (next: StopDraft[]) => onChange(endpoints(next));
   const points = stops.map(stopPoint);
-  const missing = stops.map((s, i) => (points[i] ? null : i + 1)).filter((x): x is number => x != null);
-  const totals = routeTotals(stops);
-
-  const calculate = async () => {
-    if (missing.length) return;
-    setRouteBusy(true);
-    setRouteError(null);
-    try {
-      const r = await computeRoute(points as LatLng[]);
-      setPath(r.path);
-      onChange(stops.map((s, i) => ({
-        ...s,
-        legDistanceM: i < r.legs.length ? r.legs[i].distanceM : null,
-        legDurationS: i < r.legs.length ? r.legs[i].durationS : null,
-      })));
-    } catch (e) {
-      setRouteError(errText(e));
-    } finally {
-      setRouteBusy(false);
-    }
-  };
 
   return (
     <View style={{ gap: space.md }}>
       {stops.map((s, i) => (
         <Card key={s.key}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={styles.navTitle}>Stop {i + 1} · {stopTypeLabel[s.stopType]}</Text>
+          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <Text style={styles.navTitle}>
+              Stop {i + 1} · {stopTypeLabel[s.stopType]}
+            </Text>
             <Row>
               <Button title="↑" variant="secondary" disabled={i === 0} onPress={() => change(moveStop(stops, i, -1))} />
-              <Button title="↓" variant="secondary" disabled={i === stops.length - 1} onPress={() => change(moveStop(stops, i, 1))} />
-              <Button title="Remove" variant="secondary" disabled={stops.length <= 1} onPress={() => change(removeStop(stops, s.key))} />
+              <Button
+                title="↓"
+                variant="secondary"
+                disabled={i === stops.length - 1}
+                onPress={() => change(moveStop(stops, i, 1))}
+              />
+              <Button
+                title="Remove"
+                variant="secondary"
+                disabled={stops.length <= 2}
+                onPress={() => change(removeStop(stops, s.key))}
+              />
             </Row>
           </Row>
-          {allocatedKeys.has(s.key) ? <Body muted>Equipment is allocated to this stop; removing it clears that choice.</Body> : null}
-          <Choice options={(['pickup', 'drop', 'both'] as StopType[]).map((t) => ({ value: t, label: stopTypeLabel[t] }))}
-            value={s.stopType} onChange={(stopType) => change(updateStop(stops, s.key, { stopType }))} />
+          {allocatedKeys.has(s.key) ? (
+            <Body muted>Equipment is allocated to this stop; removing it clears that choice.</Body>
+          ) : null}
+          {i > 0 && i < stops.length - 1 ? (
+            <Choice
+              options={(['pickup', 'drop', 'both'] as StopType[]).map((t) => ({ value: t, label: stopTypeLabel[t] }))}
+              value={s.stopType}
+              onChange={(stopType) => change(updateStop(stops, s.key, { stopType }))}
+            />
+          ) : null}
           {s.place ? (
             <View>
-              <Text style={styles.body}>{s.place.name}{s.place.isNew ? ' (new place)' : ''}</Text>
+              <Text style={styles.body}>
+                {s.place.name}
+                {s.place.isNew ? ' (new place)' : ''}
+              </Text>
               {s.place.address ? <Body muted>{s.place.address}</Body> : null}
-              <Body muted>{points[i] ? `Map position: ${points[i]!.latitude.toFixed(5)}, ${points[i]!.longitude.toFixed(5)}` : 'No map position yet'}</Body>
-              {i < stops.length - 1 && s.legDistanceM != null ? (
-                <Body muted>To stop {i + 2}: {formatDistance(s.legDistanceM)}, about {formatDuration(s.legDurationS)}</Body>
-              ) : null}
+              <Body muted>
+                {points[i]
+                  ? `Map position: ${points[i]!.latitude.toFixed(5)}, ${points[i]!.longitude.toFixed(5)}`
+                  : 'No map position yet'}
+              </Body>
             </View>
           ) : null}
           {editing === s.key ? (
@@ -92,155 +100,208 @@ export function StopsEditor({ stops, onChange, places, allocatedKeys, newId }: P
               places={places}
               current={s.place}
               taken={new Set(stops.filter((x) => x.key !== s.key && x.place).map((x) => x.place!.locationId))}
-              newId={newId}
               onDone={(place) => {
                 if (place) change(updateStop(stops, s.key, { place }));
                 setEditing(null);
               }}
             />
           ) : (
-            <Button title={s.place ? 'Change place' : 'Choose place'} variant="secondary" onPress={() => setEditing(s.key)} />
+            <>
+            {s.place && points[i] ? <RouteMap stops={[]} pin={points[i]} height={280}/> : null}
+            <Button
+              title={s.place ? 'Change place' : 'Choose place'}
+              variant="secondary"
+              onPress={() => setEditing(s.key)}
+            /></>
           )}
         </Card>
       ))}
-      <Button title="+ Add Stop" variant="secondary" onPress={() => {
-        const key = newId();
-        change([...stops, newStop(key, 'drop')]);
-        setEditing(key);
-      }} />
-
-      <Card>
-        <Title2>Route</Title2>
-        <RouteMap
-          stops={stops.flatMap((s, i) => (points[i] ? [{ seq: i + 1, title: s.place?.name ?? '', ...points[i]! }] : []))}
-          path={path}
-        />
-        {missing.length ? <Body muted>Stop {missing.join(', ')} has no map position, so it is not on the map. Set a pin for it to include it in the route.</Body> : null}
-        {totals ? <Text style={styles.body}>Total: {formatDistance(totals.distanceM)}, about {formatDuration(totals.durationS)} driving</Text> : null}
-        {routeError ? <Banner tone="warn">Route not calculated: {routeError}</Banner> : null}
-        <Button title={totals ? 'Recalculate distance & time' : 'Calculate distance & time'} variant="secondary"
-          busy={routeBusy} disabled={!mapsConfigured() || missing.length > 0 || stops.length < 2} onPress={calculate} />
-        {!mapsConfigured() ? <Body muted>Distance and time need a Google Maps key and a network connection.</Body> : null}
-      </Card>
+      <Button
+        title="+ Add Stop"
+        variant="secondary"
+        onPress={() => {
+          const key = newId();
+          change([...stops, newStop(key, 'drop')]);
+          setEditing(key);
+        }}
+      />
     </View>
   );
 }
 
-function Title2({ children }: { children: string }) {
-  return <Text style={styles.navTitle}>{children}</Text>;
-}
-
-type Mode = 'saved' | 'search' | 'pin';
-
-/** Choose a stop's place. Saved places work offline; search and pin need the network for addresses. */
-function PlacePicker({ places, current, taken, newId, onDone }: {
+function PlacePicker({
+  places,
+  current,
+  taken,
+  onDone,
+}: {
   places: PlaceRow[];
   current: StopPlace | null;
   taken: Set<string>;
-  newId: () => string;
   onDone: (p: StopPlace | null) => void;
 }) {
-  const [mode, setMode] = useState<Mode>('saved');
+  const { userId } = useAuth();
+  const {history,remember}=useRecents(userId??'');
   const [query, setQuery] = useState('');
+  const [open, updateOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [candidate, setCandidate] = useState<StopPlace | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pin, setPin] = useState<LatLng | null>(null);
-  const [pinName, setPinName] = useState('');
-  const [pinAddress, setPinAddress] = useState('');
+  const [geocoding, setGeocoding] = useState(false);
+  const version = useRef(0);
   const session = useRef(newSessionToken());
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const available = places.filter((p) => p.type !== 'company_vehicle' && !taken.has(p.id));
-  const groups: { label: string; list: PlaceRow[] }[] = [
-    { label: 'Titan Eye+ stores', list: available.filter((p) => p.type === 'titan_store') },
-    { label: 'Company places (Munirka Godown, office)', list: available.filter((p) => p.type === 'company_office') },
-    { label: 'Other saved places', list: available.filter((p) => p.type === 'other') },
-  ];
-
-  const onQuery = (text: string) => {
-    setQuery(text);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      searchPlaces(text, session.current).then((s) => { setSuggestions(s); setSearchError(null); },
-        (e) => { setSuggestions([]); setSearchError(errText(e)); });
-    }, 400);
-  };
-
-  const pickSuggestion = async (s: PlaceSuggestion) => {
+  useEffect(() => {
+    if (!open || query.trim().length < 3) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      searchPlaces(query, session.current).then(
+        (rows) => {
+          if (active) setSuggestions(rows);
+        },
+        (e) => {
+          if (active) setError(errText(e));
+        },
+      );
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, open]);
+  const setOpen=useCallback((value:boolean)=>{updateOpen(value);if(!value){setQuery('');setSuggestions([])}},[]);
+  const available = places.filter((p) => visiblePlace(p) && !taken.has(p.id));
+  function resolve(p: StopPlace) {
+    const saved = places.find((l) => l.id === p.locationId || (p.placeId && p.placeId === l.place_id));
+    return saved ? { ...p, locationId: saved.id, type: saved.type, isNew: false, name: saved.name } : p;
+  }
+  const recent = history
+    .map(resolve)
+    .filter((p) => !taken.has(p.locationId) && (p.isNew || available.some((l) => l.id === p.locationId)));
+  const matches = (p: StopPlace) => nameKey(p.name + ' ' + (p.address ?? '')).includes(nameKey(query));
+  const saved = available
+    .filter((l) => !suggestions.some((r) => r.placeId === l.place_id))
+    .map(placeFromLocation)
+    .filter(matches);
+  function finish(p: StopPlace) {
+    const result = resolve(p);
+    if (taken.has(result.locationId)) {
+      setError('That place is already another stop.');
+      return;
+    }
+    if(userId)void remember(result).catch(()=>console.warn('Unable to save recent place locally'));
+    Keyboard.dismiss();
+    onDone(result);
+  }
+  function preview(p: StopPlace) {
+    version.current++;
+    setGeocoding(false);
+    setError('');
+    setOpen(false);
+    Keyboard.dismiss();
+    setCandidate(p);
+  }
+  async function select(s: PlaceSuggestion) {
     setBusy(true);
+    setError('');
+    setOpen(false);
+    Keyboard.dismiss();
     try {
-      const d = await placeDetails(s.placeId, session.current);
-      session.current = newSessionToken();
-      const saved = places.find((p) => p.place_id === d.placeId);
-      if (saved) {
-        if (taken.has(saved.id)) throw new Error('That place is already another stop');
-        onDone(placeFromLocation(saved));
-      } else {
-        onDone({ locationId: newId(), isNew: true, type: 'other', name: s.title || d.name, address: d.address || s.subtitle,
-          latitude: d.latitude, longitude: d.longitude, placeId: d.placeId, coordsSource: 'google' });
-      }
+      const d = await placeDetails(s.placeId, session.current, isTitanStore(s.title));
+      const p = resolve({
+        locationId: locationId('google:' + d.placeId),
+        isNew: true,
+        type: 'other',
+        name: branchLabel(d) || d.name || s.title,
+        address: d.address || s.subtitle,
+        latitude: d.latitude,
+        longitude: d.longitude,
+        placeId: d.placeId,
+        coordsSource: 'google',
+      });
+      if (taken.has(p.locationId)) throw new Error('That place is already another stop.');
+      finish(p);
     } catch (e) {
-      setSearchError(errText(e));
+      setError(errText(e));
     } finally {
+      session.current = newSessionToken();
       setBusy(false);
     }
-  };
-
-  const dropPin = (p: LatLng) => {
-    setPin(p);
-    addressForPin(p).then((a) => { if (a) setPinAddress(a); }, () => { /* offline: type it */ });
-  };
-
-  // A saved place without a map position can get one from a pin (kept on this stop).
-  const pinForCurrent = current && !current.isNew && current.latitude == null;
-
-  return (
-    <View style={{ gap: space.sm, borderTopWidth: 1, borderColor: colors.border, paddingTop: space.sm }}>
-      <Choice<Mode>
-        options={[{ value: 'saved', label: 'Saved place' }, { value: 'search', label: 'Search address' }, { value: 'pin', label: 'Pin on map' }]}
-        value={mode} onChange={setMode} />
-
-      {mode === 'saved' ? groups.map((g) => (g.list.length ? (
-        <View key={g.label}>
-          <Label>{g.label}</Label>
-          <Choice options={g.list.map((p) => ({ value: p.id, label: p.name }))} value={current?.locationId ?? null}
-            onChange={(id) => onDone(placeFromLocation(places.find((p) => p.id === id)!))} />
-        </View>
-      ) : null)) : null}
-
-      {mode === 'search' ? (
-        <View style={{ gap: space.xs }}>
-          {!mapsConfigured() ? <Banner tone="warn">Address search needs a Google Maps key. Use a saved place for now.</Banner> : null}
-          <Field label="Address or place name" value={query} onChangeText={onQuery} autoCorrect={false} />
-          {searchError ? <Banner tone="warn">{searchError}</Banner> : null}
-          {busy ? <Body muted>Getting the place…</Body> : null}
-          {suggestions.map((s) => (
-            <Pressable key={s.placeId} onPress={() => pickSuggestion(s)} style={{ paddingVertical: space.sm, borderBottomWidth: 1, borderColor: colors.border }}>
-              <Text style={styles.body}>{s.title}</Text>
-              {s.subtitle ? <Body muted>{s.subtitle}</Body> : null}
-            </Pressable>
-          ))}
-        </View>
+  }
+  function move(point: LatLng) {
+    if (!candidate) return;
+    const request = ++version.current;
+    setCandidate({ ...candidate, ...point, coordsSource: 'pin', address: null });
+    setGeocoding(true);
+    addressForPin(point)
+      .then((address) => {
+        if (request === version.current) setCandidate((p) => p && { ...p, address });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (request === version.current) setGeocoding(false);
+      });
+  }
+  function confirm(p: StopPlace) {
+    if (!p.name.trim()) p={...p,name:p.address?.trim()||'Dropped pin'};
+    if (!p.placeId && p.isNew) {
+      const same = places.find(
+        (l) => l.latitude === p.latitude && l.longitude === p.longitude,
+      );
+      if (same) return finish(placeFromLocation(same));
+      p = { ...p, locationId: locationId('pin:' + p.latitude + ',' + p.longitude) };
+    }
+    finish({ ...p, name: p.name.trim() });
+  }
+  const pin =
+    candidate?.latitude != null && candidate.longitude != null
+      ? { latitude: candidate.latitude, longitude: candidate.longitude }
+      : null;
+  const point=pin??(!candidate&&current?.latitude!=null&&current.longitude!=null?{latitude:current.latitude,longitude:current.longitude}:null);
+  return (<View style={{gap:space.sm}}>
+    <Label>Choose place</Label>
+    <PlaceSearch open={open} setOpen={setOpen} query={query} change={v=>{setQuery(v);setSuggestions([]);setError('')}}
+      history={recent} saved={saved} suggestions={suggestions} error={error} busy={busy}
+      select={select} choose={finish} drop={()=>preview({locationId:'',isNew:true,type:'other',name:'',address:null,latitude:null,longitude:null,placeId:null,coordsSource:'pin'})}>
+      <RouteMap stops={[]} pin={point} onPick={candidate&&!open?move:undefined} height={280}/>
+    </PlaceSearch>
+      {busy ? <Body muted>Getting the place…</Body> : null}
+      {error && !open ? <Banner tone="warn">{error}</Banner> : null}
+      {!open && !candidate && current ? (
+        <Button title="Adjust pin" variant="secondary" onPress={() => preview(current)} />
       ) : null}
+      {!open && candidate && !busy ? (
+        <View style={{ gap: space.sm }}>
+          <Body muted>Tap the map to place or adjust the pin.</Body>
 
-      {mode === 'pin' ? (
-        <View style={{ gap: space.xs }}>
-          <Body muted>Tap the map where the stop is.</Body>
-          <RouteMap stops={[]} pin={pin} onPick={dropPin} height={280} />
-          {pin ? <Body muted>Position: {pin.latitude.toFixed(5)}, {pin.longitude.toFixed(5)}</Body> : null}
-          {pinForCurrent ? (
-            <Button title={`Use this position for ${current!.name}`} disabled={!pin}
-              onPress={() => onDone({ ...current!, latitude: pin!.latitude, longitude: pin!.longitude, coordsSource: 'pin' })} />
+          {pin ? (
+            <Body muted>
+              {pin.latitude.toFixed(5)}, {pin.longitude.toFixed(5)}
+            </Body>
           ) : null}
-          <Field label="Name of the place (for a new place)" value={pinName} onChangeText={setPinName} />
-          <Field label="Address" value={pinAddress} onChangeText={setPinAddress} multiline />
-          <Button title="Save as a new place" disabled={!pin || !pinName.trim()}
-            onPress={() => onDone({ locationId: newId(), isNew: true, type: 'other', name: pinName.trim(),
-              address: pinAddress.trim() || null, latitude: pin!.latitude, longitude: pin!.longitude, placeId: null, coordsSource: 'pin' })} />
+          <Field
+            label="Place name"
+            value={candidate.name}
+            editable={candidate.isNew}
+            onChangeText={(name) => setCandidate({ ...candidate, name })}
+          />
+          <Field
+            label="Address"
+            value={candidate.address ?? ''}
+            multiline
+            onChangeText={(address) => {
+              version.current++;
+              setGeocoding(false);
+              setCandidate({ ...candidate, address });
+            }}
+          />
+          <Button
+            title={geocoding ? 'Looking up address…' : 'Confirm location'}
+            disabled={geocoding || !pin}
+            onPress={() => confirm(candidate)}
+          />
         </View>
       ) : null}
-
       <Button title="Cancel" variant="secondary" onPress={() => onDone(null)} />
     </View>
   );
