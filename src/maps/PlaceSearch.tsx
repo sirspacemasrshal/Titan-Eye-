@@ -74,8 +74,8 @@ export function PlaceSearch({query,change,open,setOpen,history,saved,suggestions
  {history.slice(0,5).map(p=><Option kind="clock" key={p.locationId} title={p.name} address={p.address} choose={()=>choose(p)}/>)}
  {!history.length?<Text style={css.hint}>No recent places yet</Text>:null}
  </>:<>
+ {saved.map(p=><Option kind="clock" key={p.locationId} title={p.name} address={p.address} choose={()=>choose(p)}/>)}
  {suggestions.map(s=><Option kind="search" key={s.placeId} title={s.title} address={s.subtitle} choose={()=>select(s)}/>)}
- {saved.map(p=><Option kind="search" key={p.locationId} title={p.name} address={p.address} choose={()=>choose(p)}/>)}
  {error?<Text style={css.hint}>{error}</Text>:!saved.length&&!suggestions.length?<Text style={css.hint}>{query.trim().length<3?'Type at least 3 characters':'No matching places yet'}</Text>:null}
  </>}
  </ScrollView>

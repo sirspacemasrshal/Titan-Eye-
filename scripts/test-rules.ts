@@ -129,6 +129,9 @@ test('the store is fixed after start, except for the admin', () => {
   session(ADMIN, 'admin');
   patch('assignments', 'job', { store_location_id: 'store' });
   assert.equal(get('assignments', 'job').store_location_id, 'store');
+  session('admin-tech', 'admin_engineer'); // the Admin/Technician has the same power
+  patch('assignments', 'job', { store_location_id: 'store2' });
+  assert.equal(get('assignments', 'job').store_location_id, 'store2');
 });
 
 test('a technician can only start or complete a job', () => {

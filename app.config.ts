@@ -35,7 +35,8 @@ const VARIANTS: Record<ProfileKey, { name: string; packageSuffix: string }> = {
 
 function loadProfiles(root: string): { file: ProfilesFile; demo: boolean } {
   const local = join(root, 'profiles.local.json');
-  const demo = !existsSync(local);
+  // APP_DEMO=1 forces the demo logins (for testing without the real passwords).
+  const demo = process.env.APP_DEMO === '1' || !existsSync(local);
   const file = JSON.parse(readFileSync(demo ? join(root, 'profiles.example.json') : local, 'utf8')) as ProfilesFile;
   for (const key of KEYS) {
     if (!file[key]?.loginId || !file[key]?.fullName) throw new Error(`profiles: "${key}" needs loginId and fullName`);

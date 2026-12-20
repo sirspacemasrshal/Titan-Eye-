@@ -12,7 +12,7 @@
 //   recorded in assignment_engineer_changes.
 // - Audit log of plan changes (jobs, chair units, items, stops).
 // - Checks: the job has an assigned store (any saved place), which cannot change after
-//   start (except by the admin); a technician can only start or complete a
+//   start (except by the Admin or Admin/Technician); a technician can only start or complete a
 //   job; operation times in the order of the job's services; Lab Fittings are
 //   never dismantled or installed; after completion an engineer may only add
 //   slip numbers; slip numbers are unique within a job.
@@ -125,7 +125,7 @@ const assignmentTriggers = (): string[] => {
         WHERE ${N('store_location_id')} IS NOT ${O('store_location_id')} AND ${store} IS NULL;
        SELECT RAISE(ABORT, 'The store cannot change after the job has started')
         WHERE ${N('store_location_id')} IS NOT ${O('store_location_id')} AND ${O('status')} <> 'draft'
-          AND ${SESSION('role')} IS NOT 'admin';
+          AND coalesce(${SESSION('role')}, '') NOT IN ('admin', 'admin_engineer');
        SELECT RAISE(ABORT, 'A technician can only start or complete a job')
         WHERE ${SESSION('role')} = 'service_engineer' AND ${N('status')} IS NOT ${O('status')}
           AND NOT ((${O('status')} = 'draft' AND ${N('status')} = 'in_progress')
@@ -192,7 +192,7 @@ function workRowTriggers(table: string): string[] {
     `CREATE TRIGGER rules_check_update_${table} BEFORE UPDATE ON ${t} WHEN ${LIVE} AND new.data IS NOT old.data
      BEGIN
        SELECT RAISE(ABORT, 'This job is no longer in progress; only slip numbers can be added')
-        WHERE ${SESSION('role')} IS NOT 'admin' AND ${job('status')} IS NOT 'in_progress'
+        WHERE coalesce(${SESSION('role')}, '') NOT IN ('admin', 'admin_engineer') AND ${job('status')} IS NOT 'in_progress'
           AND json_remove(new.data, '$.slip_no', '$.updated_at') IS NOT json_remove(old.data, '$.slip_no', '$.updated_at');
        ${checks}
      END`,

@@ -1,9 +1,10 @@
-// One assignment's full record, read from Supabase (online). Used by the admin
-// web page (with management actions) and by the engineer's read-only history
-// on the phone (both roles may view every record).
+// One assignment's full record, from this device's database. Used by the
+// management screens (with management actions) and by the engineers'
+// read-only Service history.
+import * as Print from 'expo-print';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Platform, Text, View } from 'react-native';
 
 import { formatDistance, formatDuration } from '@/maps/provider';
 import { RouteMap } from '@/maps/RouteMap';
@@ -21,6 +22,15 @@ import { colors, space } from '@/ui/theme';
 
 const fmt = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '—');
 
+/** Yes/no question: the browser's dialog on the web, an alert on the phone. */
+function confirmAction(question: string): Promise<boolean> {
+  if (Platform.OS === 'web') return Promise.resolve(window.confirm(question));
+  return new Promise((resolve) => Alert.alert(question, undefined, [
+    { text: 'No', style: 'cancel', onPress: () => resolve(false) },
+    { text: 'Yes', onPress: () => resolve(true) },
+  ], { cancelable: true, onDismiss: () => resolve(false) }));
+}
+
 /** Private evidence file shown through a short-lived signed link. */
 function Evidence({ bucket, path, height = 140 }: { bucket: Bucket; path: string | null; height?: number }) {
   const [url, setUrl] = useState<string | null | undefined>(undefined);
@@ -31,8 +41,12 @@ function Evidence({ bucket, path, height = 140 }: { bucket: Bucket; path: string
   }, [bucket, path]);
   if (!path) return <Body muted>None</Body>;
   if (url === undefined) return <ActivityIndicator />;
-  if (!url) return <Body muted>Not uploaded yet (still on the engineer&apos;s phone)</Body>;
-  if (/\.pdf$/i.test(path)) return <Button title="Open PDF" variant="secondary" onPress={() => void Linking.openURL(url)} />;
+  if (!url) return <Body muted>Not on this device (import it from the device that made it)</Body>;
+  if (/\.pdf$/i.test(path)) {
+    // The phone opens a local PDF in the print preview; the browser in a new tab.
+    const open = () => void (Platform.OS === 'web' ? Linking.openURL(url) : Print.printAsync({ uri: url }));
+    return <Button title="Open PDF" variant="secondary" onPress={open} />;
+  }
   return <Image source={{ uri: url }} style={{ width: height * 1.6, height, borderRadius: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border }} resizeMode="contain" />;
 }
 
@@ -73,7 +87,7 @@ export function AssignmentRecordView({ id, admin }: { id: string; admin: boolean
     record.photos.filter((p) => p[col] === pid);
 
   const change = async (status: Status, question: string) => {
-    if (typeof window !== 'undefined' && !window.confirm(question)) return;
+    if (!(await confirmAction(question))) return;
     setBusy(true);
     try { await setStatus(a.id, status); load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };

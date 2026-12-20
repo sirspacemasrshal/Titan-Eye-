@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { newId } from '@/lib/ids';
-import { StorePicker } from '@/ui/StorePicker';
+import { AssignedPlacePicker, type PlaceLocation } from '@/ui/AssignedPlacePicker';
 import { visiblePlace } from '@/maps/locationIdentity';
 import { AllocationPicker } from '@/maps/AllocationPicker';
 import {
@@ -37,8 +37,11 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   const { units, engineers, catalog, equipment, custody } = refData;
   const [addedStores, setAddedStores] = useState<typeof refData.locations>([]);
   const locations = [...addedStores, ...refData.locations.filter(l => !addedStores.some(row => row.id === l.id))];
-  const stores = locations.filter((l) => l.type === 'titan_store');
   const office = locations.find((l) => l.type === 'company_office');
+  // "Company storage" needs a company place; none is built in, so it is offered only if one exists.
+  const storageDefault: Handling = office ? 'company_storage' : 'packed_at_store';
+  const offered = <O extends { value: Handling }>(options: O[], current: Handling | null) =>
+    options.filter((o) => o.value !== 'company_storage' || !!office || o.value === current);
   const locName = (id: string | null | undefined) => locations.find((l) => l.id === id)?.name ?? '—';
   const whereIs = (assetId: string) => custody.find((c) => c.asset_id === assetId);
 
@@ -149,7 +152,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   const addUnit = (chairUnitId: string) => {
     const atStore = unitLocation(chairUnitId) === storeId;
     const work: Work = atStore ? 'dismantle' : 'install';
-    const handling: Handling | null = atStore ? (T ? 'transport' : 'company_storage') : null;
+    const handling: Handling | null = atStore ? (T ? 'transport' : storageDefault) : null;
     setUnitDrafts((prev) => [...prev, {
       rowId: newId(), chairUnitId, work, handling,
       originId: atStore ? storeId! : unitLocation(chairUnitId) ?? office?.id ?? storeId!,
@@ -162,7 +165,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
       if (u.rowId !== rowId) return u;
       const next = { ...u, ...patch };
       if (patch.work) {
-        next.handling = patch.work === 'dismantle' ? (u.handling ?? (T ? 'transport' : 'company_storage')) : null;
+        next.handling = patch.work === 'dismantle' ? (u.handling ?? (T ? 'transport' : storageDefault)) : null;
         next.originId = patch.work === 'install' ? (unitLocation(u.chairUnitId) ?? office?.id ?? storeId!) : storeId!;
       }
       const fixed = fixedDestination(next.handling, next.work);
@@ -211,7 +214,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   // ---------------- Validation + save ----------------
   const problems: string[] = [];
   if (serviceTypes.length === 0) problems.push('Choose at least one Service Category.');
-  if (!storeId) problems.push('Choose the Titan Eye+ store.');
+  if (!storeId) problems.push('Choose the assigned store.');
   if (scheduledDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) problems.push('Scheduled date must look like 2026-12-31.');
   if (unitDrafts.length === 0 && itemDrafts.length === 0) problems.push('Add a Chair Unit or select at least one item.');
   if (T) problems.push(...stopProblems(stops));
@@ -278,7 +281,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
         </Row>
         {draft ? (
           <>
-            <Choice options={itemHandlingOptions(category).filter(o => !T || o.value !== 'company_storage' || o.value === draft.handling)} value={draft.handling} onChange={(handling) => updateItem(e.id, { handling })} />
+            <Choice options={offered(itemHandlingOptions(category), draft.handling).filter(o => !T || o.value !== 'company_storage' || o.value === draft.handling)} value={draft.handling} onChange={(handling) => updateItem(e.id, { handling })} />
             {T && itemTravels(draft) ? (
               <AllocationPicker stops={stops} value={alloc(draft)}
                 onChange={(a) => updateItem(e.id, { pickupStopId: a.pickupKey, dropStopId: a.dropKey })} />
@@ -310,8 +313,9 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
           })}
         </View>
         <Label>Assigned Store</Label>
-        <StorePicker stores={stores} value={storeId}
-          onChange={(v, selected) => {
+        <AssignedPlacePicker places={locations.filter(visiblePlace) as PlaceLocation[]} value={storeId}
+          onChange={(v, picked) => {
+            const selected = picked as unknown as (typeof refData.locations)[number] | undefined;
             if (selected) setAddedStores(prev => [...prev.filter(l => l.id !== selected.id), selected]);
             setStoreId(v);
             if (!existing) {
@@ -366,7 +370,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
                 {u.work === 'dismantle' ? (
                   <>
                     <Label>After dismantling</Label>
-                    <Choice options={handlingOptions.filter(o => !T || o.value !== 'company_storage' || o.value === u.handling)} value={u.handling} onChange={(handling) => updateUnit(u.rowId, { handling })} />
+                    <Choice options={offered(handlingOptions, u.handling).filter(o => !T || o.value !== 'company_storage' || o.value === u.handling)} value={u.handling} onChange={(handling) => updateUnit(u.rowId, { handling })} />
                   </>
                 ) : null}
                 {T && unitTravels(u) ? (

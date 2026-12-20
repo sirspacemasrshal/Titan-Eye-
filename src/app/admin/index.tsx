@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 
 import { type AssignmentListRow, listAssignments } from '@/admin/api';
 import { useAuth } from '@/lib/auth';
+import { me } from '@/lib/profiles';
 import { Banner, Body, Button, Choice, NavRow, Row, Screen } from '@/ui/components';
 import { statusLabel } from '@/ui/labels';
 import { colors } from '@/ui/theme';
@@ -35,7 +36,7 @@ export default function AssignmentList() {
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}>
         <Button title="+ New Service Job" onPress={() => router.push('/admin/new')} />
-        <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
+        {me?.role === 'admin' ? <Button title="Sign out" variant="secondary" onPress={() => void signOut()} /> : null}
       </Row>
       <Choice options={[...filters]} value={filter} onChange={setFilter} />
       {error ? <Banner tone="error">{error}</Banner> : null}

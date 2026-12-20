@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react
 
 import { useMyJobs } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
+import { canAssignOthers, me } from '@/lib/profiles';
 import { Glyph, kit, navy, ServiceHero, StatusBadge } from '@/ui/FieldKit';
 import { Body, Card, Screen, styles } from '@/ui/components';
 import { parseServiceTypes, serviceTypesText } from '@/ui/labels';
@@ -16,6 +17,8 @@ function MyJobs() {
 
   if (loading) return <ActivityIndicator style={{ marginTop: 48 }} />;
   if (!session) return <Redirect href="/login" />;
+  // The Admin app is the management area; the Admin/Technician app has both.
+  if (me?.role === 'admin') return <Redirect href="/admin" />;
 
   const confirmSignOut = () =>
     Alert.alert(
@@ -40,6 +43,20 @@ function MyJobs() {
           <Text style={kit.actionText}>New service job</Text>
         </Pressable>
       </ServiceHero>
+      {canAssignOthers(me?.role) ? (
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.card, kit.inline, pressed && { backgroundColor: '#e1f4ff' }]}
+          onPress={() => router.push('/admin')}
+        >
+          <Glyph name="engineer" size={22} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.navTitle}>Manage &amp; assign jobs</Text>
+            <Body muted>All jobs on this device; plan jobs for any engineer.</Body>
+          </View>
+          <Glyph name="arrow" size={18} />
+        </Pressable>
+      ) : null}
       <View style={[kit.inline, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
         <Text style={styles.title}>Assigned jobs{!isLoading && jobs.length ? ` (${jobs.length})` : ''}</Text>
         <Pressable
