@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 
+import { errorText } from '@/lib/errors';
 import { db } from '@/db/powersync';
 import { useDeliveries, useHandovers, useJob, useJobChairUnits, useJobItems } from '@/db/queries';
 import { Banner, Body, Button, Card, Label, NavRow, Screen, Title } from '@/ui/components';
@@ -75,7 +76,11 @@ export default function JobOverview() {
         text: 'Start job',
         onPress: async () => {
           setStarting(true);
-          await db.execute(`UPDATE assignments SET status = 'in_progress' WHERE id = ?`, [id]);
+          try {
+            await db.execute(`UPDATE assignments SET status = 'in_progress' WHERE id = ?`, [id]);
+          } catch (e) {
+            Alert.alert('Job not started', errorText(e));
+          }
           setStarting(false);
         },
       },

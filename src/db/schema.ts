@@ -120,11 +120,20 @@ const assignment_engineer_changes = local({
   assignment_id: t, from_engineer_id: t, to_engineer_id: t, changed_by: t, changed_at: t, ...audit,
 }, { indexes: { assignment: ['assignment_id'] } });
 
+// Plan changes (written by the rules in rules.ts; travels with exported jobs).
+const audit_log = local({
+  table_name: t, row_id: t, operation: t, old_data: t, new_data: t, changed_by: t, changed_at: t,
+}, { indexes: { row: ['row_id'] } });
+
+// Who uses this device, for the rules' "changed by" columns; never exported.
+const app_session = local({ user_id: t, role: t, importing: column.integer });
+
 export const AppSchema = new Schema({
   recent_places, profiles, locations, component_catalog, equipment_catalog, catalog_accessories,
   chair_units, equipment, assignments, assignment_technicians, assignment_chair_units,
   component_checks, assignment_items, item_accessory_checks, handovers, handover_lines, photos,
   service_documents, signed_copies, assignment_stops, handover_documents, assignment_engineer_changes,
+  audit_log, app_session,
 });
 
 export type LocalDatabase = (typeof AppSchema)['types'];

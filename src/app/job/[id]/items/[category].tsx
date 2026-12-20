@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, TextInput } from 'react-native';
 
+import { saveOrAlert } from '@/lib/errors';
 import { db } from '@/db/powersync';
 import { type DeliveryRow, installBlocker, type JobItemRow, useAccessoryChecks, useDeliveries, useJob, useJobItems } from '@/db/queries';
 import { newId, nowIso } from '@/lib/ids';
@@ -47,15 +48,15 @@ function ItemCard({ item, editable, assignmentId, warning, deliveries, types }: 
   const { data: accessories } = useAccessoryChecks(item.id, item.catalog_id);
 
   const setCondition = (c: Condition) =>
-    void db.execute('UPDATE assignment_items SET condition = ? WHERE id = ?', [c, item.id]);
+    saveOrAlert(db.execute('UPDATE assignment_items SET condition = ? WHERE id = ?', [c, item.id]));
 
   // Deselect: back to "not recorded"; any note is kept.
   const clearCondition = () =>
-    void db.execute('UPDATE assignment_items SET condition = NULL WHERE id = ?', [item.id]);
+    saveOrAlert(db.execute('UPDATE assignment_items SET condition = NULL WHERE id = ?', [item.id]));
 
   const saveNote = () => {
     if (draft !== null && draft !== (item.condition_note ?? '')) {
-      void db.execute('UPDATE assignment_items SET condition_note = ? WHERE id = ?', [draft || null, item.id]);
+      saveOrAlert(db.execute('UPDATE assignment_items SET condition_note = ? WHERE id = ?', [draft || null, item.id]));
     }
     setNote(null);
   };
@@ -75,7 +76,7 @@ function ItemCard({ item, editable, assignmentId, warning, deliveries, types }: 
   // Actual work (Optical Items only), used for the receiving-slip wording.
   // Tapping again clears it.
   const toggleWork = (column: 'dismantled_at' | 'installed_at', current: string | null) =>
-    void db.execute(`UPDATE assignment_items SET ${column} = ? WHERE id = ?`, [current ? null : nowIso(), item.id]);
+    saveOrAlert(db.execute(`UPDATE assignment_items SET ${column} = ? WHERE id = ?`, [current ? null : nowIso(), item.id]));
   const isOptical = item.category === 'optical_item';
   const canDismantle = isOptical && (item.handling !== 'install' || types.includes('dismantling'));
   const canInstall = isOptical && (item.handling === 'install' || item.handling === 'transport');

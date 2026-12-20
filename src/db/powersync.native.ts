@@ -3,6 +3,9 @@
 // files. A new file name, so the old synced test data is not mixed in.
 import { PowerSyncDatabase } from '@powersync/react-native';
 
+import { me } from '@/lib/profiles';
+
+import { installRules } from './rules';
 import { AppSchema } from './schema';
 import { seedReferenceData } from './seed';
 
@@ -13,8 +16,8 @@ export const db = new PowerSyncDatabase({
 
 let ready: Promise<void> | null = null;
 
-/** Opens the database and fills the built-in catalogs (once per app start). */
+/** Opens the database, installs the rules and fills the built-in catalogs (once per app start). */
 export function prepareDatabase(): Promise<void> {
-  ready ??= db.init().then(() => seedReferenceData(db));
+  ready ??= db.init().then(() => installRules(db, me)).then(() => seedReferenceData(db));
   return ready;
 }

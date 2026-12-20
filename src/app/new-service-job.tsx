@@ -16,6 +16,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { errorText } from '@/lib/errors';
 import { db } from '@/db/powersync';
 import { useAuth } from '@/lib/auth';
 import { newId, nowIso } from '@/lib/ids';
@@ -28,6 +29,7 @@ import {
   type StopDraft, stopProblems, type StopRow,
 } from '@/maps/stops';
 import { me as thisProfile } from '@/lib/profiles';
+import { checkRoute } from '@/db/route';
 import { StopsEditor } from '@/maps/StopsEditor';
 import { Banner, Body, Button, Card, Choice, Field, Label, Row, Screen, styles, Title } from '@/ui/components';
 import {
@@ -476,11 +478,13 @@ export default function NewServiceJob() {
         if (orig && start && orig.status === 'draft') {
           await tx.execute(`UPDATE assignments SET status = 'in_progress' WHERE id = ?`, [jobId]);
         }
+        // 8. Whole-route rules, now that every stop and row is in place.
+        await checkRoute(tx, jobId);
       });
       if (orig) router.back();
       else router.replace({ pathname: '/job/[id]', params: { id: jobId } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setSaving(false);
     }
   };

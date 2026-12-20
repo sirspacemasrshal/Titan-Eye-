@@ -12,6 +12,7 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, Image, ScrollView, Text, View } from 'react-native';
 
+import { errorText } from '@/lib/errors';
 import { branchLabel, isTitanStore } from '@/maps/assignedStore';
 import { newSessionToken, placeDetails } from '@/maps/provider';
 import { db } from '@/db/powersync';
@@ -203,7 +204,7 @@ function SlipCard({ slip, assignmentId, canDocument, docs, copies, beforeGenerat
       );
       setNotes('');
     } catch (e) {
-      Alert.alert('Slip not generated', e instanceof Error ? e.message : String(e));
+      Alert.alert('Slip not generated', errorText(e));
     } finally {
       setBusy(false);
     }

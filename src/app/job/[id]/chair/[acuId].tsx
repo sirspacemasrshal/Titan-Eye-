@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 
+import { saveOrAlert } from '@/lib/errors';
 import { db } from '@/db/powersync';
 import { type ComponentCheckRow, installBlocker, useComponentChecklist, useDeliveries, useJob, useJobChairUnits } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
@@ -79,7 +80,7 @@ export default function ChairUnitScreen() {
   const stamp = (column: 'dismantled_at' | 'installed_at', what: string) =>
     Alert.alert(`Mark ${what}?`, 'Records the current date and time.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: `Mark ${what}`, onPress: () => void db.execute(`UPDATE assignment_chair_units SET ${column} = ? WHERE id = ?`, [nowIso(), acuId]) },
+      { text: `Mark ${what}`, onPress: () => saveOrAlert(db.execute(`UPDATE assignment_chair_units SET ${column} = ? WHERE id = ?`, [nowIso(), acuId])) },
     ]);
 
   const done = checklist.filter((r) => r.check_id).length;

@@ -75,6 +75,7 @@
     "test:slips": "tsx scripts/test-slips.ts",
     "test:workflow": "tsx scripts/test-workflow.ts",
     "test:maps": "tsx scripts/test-maps.ts",
+    "test:rules": "tsx scripts/test-rules.ts",
     "profile:set": "tsx scripts/set-profile.ts"
   },
   "private": true

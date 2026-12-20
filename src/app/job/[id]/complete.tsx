@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
+import { errorText } from '@/lib/errors';
 import { db } from '@/db/powersync';
 import { useHandovers, useJob, useJobChairUnits, useJobItems } from '@/db/queries';
 import { Banner, Body, Button, Card, Label, Screen } from '@/ui/components';
@@ -56,7 +57,13 @@ export default function CompleteJob() {
         style: 'destructive',
         onPress: async () => {
           setBusy(true);
-          await db.execute(`UPDATE assignments SET status = 'completed' WHERE id = ?`, [id]);
+          try {
+            await db.execute(`UPDATE assignments SET status = 'completed' WHERE id = ?`, [id]);
+          } catch (e) {
+            setBusy(false);
+            Alert.alert('Job not completed', errorText(e));
+            return;
+          }
           setBusy(false);
           router.dismissTo({ pathname: '/job/[id]', params: { id } });
         },

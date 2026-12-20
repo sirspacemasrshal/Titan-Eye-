@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Text, TextInput } from 'react-native';
 
+import { errorText } from '@/lib/errors';
 import { db } from '@/db/powersync';
 import { type JobChairUnitRow, type JobItemRow, type LocationRow, useJob, useJobChairUnits, useJobItems, useLocations } from '@/db/queries';
 import { useAuth } from '@/lib/auth';
@@ -229,7 +230,7 @@ export default function NewHandover() {
       });
       router.replace({ pathname: '/job/[id]/handover/[handoverId]', params: { id, handoverId } });
     } catch (e) {
-      Alert.alert('Handover not saved', String(e));
+      Alert.alert('Handover not saved', errorText(e));
     } finally {
       setSaving(false);
     }
