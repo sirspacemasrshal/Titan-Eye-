@@ -1,0 +1,11 @@
+// Cloudflare deployment of the admin website (static files only, no server
+// code). Uploads exactly dist/web, built by `npm run build:web`.
+//   npm run deploy:web
+{
+  "name": "titan-eye-admin",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "../dist/web",
+    "not_found_handling": "single-page-application"
+  }
+}

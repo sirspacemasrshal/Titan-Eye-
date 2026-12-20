@@ -76,7 +76,8 @@
     "postinstall": "powersync-web copy-assets",
     "test:transfer": "tsx scripts/test-transfer.ts",
     "build:apks": "scripts/build-apks.sh",
-    "build:web": "APP_WEB=1 APP_PROFILE=admin APP_DEMO= expo export --platform web --output-dir dist/web && node scripts/check-web-keys.mjs"
+    "build:web": "APP_WEB=1 APP_PROFILE=admin APP_DEMO= expo export --platform web --output-dir dist/web && node scripts/check-web-keys.mjs",
+    "deploy:web": "npm run build:web && find dist/web -name \"*.map\" -delete && npx -y wrangler@4 deploy --config deploy/wrangler.jsonc"
   },
   "private": true
 }
