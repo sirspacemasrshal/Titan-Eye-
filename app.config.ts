@@ -60,7 +60,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: basePackage + variant.packageSuffix,
       config: {
         ...config.android?.config,
-        googleMaps: { apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'NO_KEY_SET' },
+        // Not in the website build (APP_WEB=1): the app settings are readable there.
+        googleMaps: { apiKey: (process.env.APP_WEB !== '1' && process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY) || 'NO_KEY_SET' },
       },
     },
     extra: {

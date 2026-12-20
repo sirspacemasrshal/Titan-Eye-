@@ -21,7 +21,7 @@
       "package": "app.titaneyeservice.field"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -44,7 +44,8 @@
         }
       ],
       "expo-sharing",
-      "expo-maps"
+      "expo-maps",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true,

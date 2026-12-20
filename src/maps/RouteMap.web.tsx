@@ -6,6 +6,7 @@ import { Banner } from '@/ui/components';
 import { colors } from '@/ui/theme';
 
 import { type LatLng, mapsConfigured } from './provider';
+import { MAPS_KEY } from './apiKey';
 
 export type MapStop = { seq: number; title: string } & LatLng;
 export type RouteMapProps = {
@@ -37,7 +38,7 @@ function loadGoogleMaps(): Promise<void> {
   if (!window.__gmapsLoading) {
     window.__gmapsLoading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '')}&v=weekly`;
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(MAPS_KEY)}&v=weekly`;
       s.async = true;
       s.onload = () => resolve();
       s.onerror = () => { window.__gmapsLoading = undefined; reject(new Error('Could not load Google Maps (offline?)')); };

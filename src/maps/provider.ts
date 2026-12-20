@@ -4,11 +4,12 @@
 // saved data depends on the provider (stops keep their own address and
 // coordinates, and always point at a saved location).
 //
-// Key: EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in .env (never committed). Without it,
+// Key: EXPO_PUBLIC_GOOGLE_MAPS_API_KEY (phones) / _WEB_KEY (website) in .env, see apiKey.ts (never committed). Without it,
 // the app shows "Maps not configured" and stores / Munirka / saved places
 // still work. Restrict the key to the Places, Routes and Maps APIs and set
 // daily quotas in Google Cloud.
 import { isAndroid } from './platform';
+import { MAPS_KEY } from './apiKey';
 
 export type LatLng = { latitude: number; longitude: number };
 export type PlaceSuggestion = { placeId: string; title: string; subtitle: string };
@@ -24,7 +25,7 @@ export class MapsError extends Error {
   }
 }
 
-const KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
+const KEY = MAPS_KEY;
 const ANDROID_PACKAGE = 'app.titaneyeservice.field';
 const ANDROID_CERT = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CERT_SHA1 ?? '';
 
