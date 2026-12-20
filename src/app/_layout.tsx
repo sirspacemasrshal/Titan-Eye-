@@ -2,15 +2,12 @@ import { PowerSyncContext } from '@powersync/react';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
 
-import '@/admin/webStyles';
 import { db } from '@/db/powersync';
 import { AuthProvider } from '@/lib/auth';
-import { navy } from '@/ui/FieldKit';
 import { colors } from '@/ui/theme';
 
 const screenOptions = {
-  headerStyle: { backgroundColor: Platform.OS === 'web' ? colors.primary : navy },
-  headerShadowVisible: false,
+  headerStyle: { backgroundColor: colors.primary },
   headerTintColor: colors.primaryText,
   headerTitleStyle: { fontWeight: '700' as const },
   contentStyle: { backgroundColor: colors.bg },
@@ -23,7 +20,7 @@ export default function RootLayout() {
       <AuthProvider>
         <Stack screenOptions={screenOptions}>
           <Stack.Screen name="admin" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ title: 'Sign in', headerShown: false }} />
+          <Stack.Screen name="login" options={{ title: 'Sign in' }} />
         </Stack>
       </AuthProvider>
     );

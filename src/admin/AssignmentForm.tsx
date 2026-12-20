@@ -1,4 +1,6 @@
-// Create or edit a job. Validation mirrors the database triggers.
+// Create / edit an assignment (management). Plain UI on purpose: it will be
+// restyled later. All business rules mirror the database triggers so a save
+// is not rejected half-way.
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -209,7 +211,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   // ---------------- Validation + save ----------------
   const problems: string[] = [];
   if (serviceTypes.length === 0) problems.push('Choose at least one Service Category.');
-  if (!storeId) problems.push('Select an assigned store.');
+  if (!storeId) problems.push('Choose the Titan Eye+ store.');
   if (scheduledDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) problems.push('Scheduled date must look like 2026-12-31.');
   if (unitDrafts.length === 0 && itemDrafts.length === 0) problems.push('Add a Chair Unit or select at least one item.');
   if (T) problems.push(...stopProblems(stops));
@@ -297,8 +299,7 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
   return (
     <View style={{ gap: space.md }}>
       <Card>
-        <Text style={styles.title}>Job details</Text>
-        <Label>Select services in the order they will be performed</Label>
+        <Label>Service Category (select in execution order)</Label>
         <View style={styles.choiceRow}>
           {operationButtons(serviceTypes).map((t, i) => {
             const on = serviceTypes.includes(t);
@@ -320,14 +321,11 @@ export function AssignmentForm({ refData, existing, onSave }: Props) {
           }} />
         <Field label="Scheduled date (YYYY-MM-DD)" value={scheduledDate} onChangeText={setScheduledDate} placeholder="2026-12-31" />
         <Field label="Notes for the service engineers" value={notes} onChangeText={setNotes} multiline />
-        </Card>
-      <Card>
-        <Text style={styles.title}>Service team</Text>
-        <Label>Responsible engineer</Label>
+        <Label>Assigned service engineer (responsible)</Label>
         <Choice options={engineers.map((t) => ({ value: t.id, label: t.full_name }))} value={serviceEngineerId}
           onChange={(v) => { setServiceEngineerId(v); setTechnicianIds((prev) => prev.filter((x) => x !== v)); }} />
-        {!serviceEngineerId ? <Body muted>Assign an engineer before starting the job.</Body> : null}
-        <Label>Additional engineers (optional)</Label>
+        {!serviceEngineerId ? <Body muted>Not assigned yet — the job cannot be started until it is.</Body> : null}
+        <Label>Other engineers helping (optional)</Label>
         <View style={styles.choiceRow}>
           {engineers.filter((t) => t.id !== serviceEngineerId).map((t) => {
             const on = technicianIds.includes(t.id);
